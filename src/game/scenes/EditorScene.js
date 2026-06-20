@@ -140,9 +140,9 @@ export default class EditorScene extends Phaser.Scene {
     this.gridGfx = g;
 
     // Paint default wall tiles along the edges using the current tileset.
-    // Tile layout:
-    //   corners: TL=1, TR=2, BL=9, BR=10
-    //   left=3, top=4, bottom=11, right=12
+    // Tile IDs are 0-indexed (tile 1 = index 0, tile 2 = index 1, etc.)
+    //   corners: TL=0, TR=1, BL=8, BR=9
+    //   left=2, top=3, bottom=10, right=11
     this._drawEdgeTiles();
   }
 
@@ -171,21 +171,21 @@ export default class EditorScene extends Phaser.Scene {
     };
 
     // Corners
-    drawTile(0, 0, 1);           // top-left
-    drawTile(cols - 1, 0, 2);    // top-right
-    drawTile(0, rows - 1, 9);    // bottom-left
-    drawTile(cols - 1, rows - 1, 10); // bottom-right
+    drawTile(0, 0, 0);           // top-left (tile 1)
+    drawTile(cols - 1, 0, 1);    // top-right (tile 2)
+    drawTile(0, rows - 1, 8);    // bottom-left (tile 9)
+    drawTile(cols - 1, rows - 1, 9); // bottom-right (tile 10)
 
     // Top + bottom edges (skip corners)
     for (let c = 1; c < cols - 1; c++) {
-      drawTile(c, 0, 4);         // top wall
-      drawTile(c, rows - 1, 11); // bottom wall
+      drawTile(c, 0, 3);         // top wall (tile 4)
+      drawTile(c, rows - 1, 10); // bottom wall (tile 11)
     }
 
     // Left + right edges (skip corners)
     for (let r = 1; r < rows - 1; r++) {
-      drawTile(0, r, 3);         // left wall
-      drawTile(cols - 1, r, 12); // right wall
+      drawTile(0, r, 2);         // left wall (tile 3)
+      drawTile(cols - 1, r, 11); // right wall (tile 12)
     }
   }
 
