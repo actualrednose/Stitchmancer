@@ -6,10 +6,14 @@ import audio from './AudioManager.js';
 const BODY_LAYOUT = {
   torso:    { texture: 'player-torso', w: 38, h: 38, dx: 0,   dy: 2,   scale: 2.1 },
   head:     { texture: 'player-head',  w: 24, h: 24, dx: 0,   dy: -24, scale: 1.3 },
-  armLeft:  { texture: 'player-arm',   w: 14, h: 28, dx: -33, dy: 2,   scale: 1.6 },
-  armRight: { texture: 'player-arm',   w: 14, h: 28, dx: 33,  dy: 2,   scale: 1.6 },
-  legLeft:  { texture: 'player-leg',   w: 16, h: 22, dx: -12, dy: 21,  scale: 1.3 },
-  legRight: { texture: 'player-leg',   w: 16, h: 22, dx: 12,  dy: 21,  scale: 1.3 },
+  // dx/dy account for transparent padding in the 18×18 sprites so visible edges touch.
+  // Arm content: x=4-10 in 18px sprite (7px wide), center at x=7, sprite center at x=9
+  ﻿// Torso content: x=2-16 (15px), right edge at x=16
+  armLeft:  { texture: 'player-arm',   w: 14, h: 28, dx: -22, dy: 2,   scale: 1.6 },
+  armRight: { texture: 'player-arm',   w: 14, h: 28, dx: 22,  dy: 2,   scale: 1.6 },
+  // Leg content starts at y=0 in sprite, torso content ends at y=15 (center y=9)
+  legLeft:  { texture: 'player-leg',   w: 16, h: 22, dx: -10, dy: 15,  scale: 1.3 },
+  legRight: { texture: 'player-leg',   w: 16, h: 22, dx: 10,  dy: 15,  scale: 1.3 },
 };
 const DEFAULT_TINT = { torso: 0xffffff, head: 0xffffff, armLeft: 0xffffff, armRight: 0xffffff, legLeft: 0xffffff, legRight: 0xffffff };
 const SLOT_TO_PART = { HEAD: 'head', ARM_LEFT: 'armLeft', ARM_RIGHT: 'armRight', LEG_LEFT: 'legLeft', LEG_RIGHT: 'legRight' };
