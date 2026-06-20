@@ -9,8 +9,8 @@ const BODY_LAYOUT = {
   // dx/dy account for transparent padding in the 18×18 sprites so visible edges touch.
   // Arm content: x=4-10 in 18px sprite (7px wide), center at x=7, sprite center at x=9
   ﻿// Torso content: x=2-16 (15px), right edge at x=16
-  armLeft:  { texture: 'player-arm',   w: 14, h: 28, dx: -22, dy: 2,   scale: 1.6 },
-  armRight: { texture: 'player-arm',   w: 14, h: 28, dx: 22,  dy: 2,   scale: 1.6 },
+  armLeft:  { texture: 'player-arm',   w: 14, h: 28, dx: -22, dy: -10,  scale: 1.6 },
+  armRight: { texture: 'player-arm',   w: 14, h: 28, dx: 22,  dy: -10,  scale: 1.6 },
   // Leg content starts at y=0 in sprite, torso content ends at y=15 (center y=9)
   legLeft:  { texture: 'player-leg',   w: 16, h: 22, dx: -10, dy: 15,  scale: 1.3 },
   legRight: { texture: 'player-leg',   w: 16, h: 22, dx: 10,  dy: 15,  scale: 1.3 },
