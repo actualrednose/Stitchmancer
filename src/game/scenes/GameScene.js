@@ -30,10 +30,9 @@ export default class GameScene extends Phaser.Scene {
     this.load.image('shambler_head', `${bp}/sprites/player/Gaol/shambler_head.png`);
   }
 
-  create() {
-    // Load room templates (async, but we proceed — templates that load late
-    // will be available for subsequent rooms)
-    RoomTemplateLoader.loadAllTemplates();
+  async create() {
+    // Load room templates before building the first room
+    await RoomTemplateLoader.loadAllTemplates();
 
     // First floor is always Gaol
     this.floorTheme = 'Gaol';
@@ -84,7 +83,7 @@ export default class GameScene extends Phaser.Scene {
     if (this.persistentHp != null) { this.player.hp = this.persistentHp; if (this.player.hp <= 0) this.player.hp = 1; }
     if (this.persistentGrafts) { for (const slot of Object.values(SLOT)) { const part = this.persistentGrafts.getPart(slot); if (part) this.player.grafts.equip(part); } this.player._applyStatMods(); this.player._refreshGraftIndicators(); this.player._emitGraftsChanged(); }
     this.cameras.main.setBounds(0, 0, RW, RH); this.cameras.main.centerOn(RW / 2, RH / 2);
-    const typeLabel = { START: { text: 'START', color: '#4ade80' }, ENEMY: { text: 'ROOM', color: '#52525b' }, EMPTY: { text: 'EMPTY ROOM', color: '#52525b' }, TREASURE: { text: 'TREASURE', color: '#facc15' }, BOSS: { text: 'BOSS ROOM', color: '#dc2626' } }[room.type] || { text: 'ROOM', color: '#52525b' };
+    const typeLabel = { STARTER: { text: 'START', color: '#4ade80' }, START: { text: 'START', color: '#4ade80' }, ENEMY: { text: 'ROOM', color: '#52525b' }, EMPTY: { text: 'EMPTY ROOM', color: '#52525b' }, TREASURE: { text: 'TREASURE', color: '#facc15' }, BOSS: { text: 'BOSS ROOM', color: '#dc2626' } }[room.type] || { text: 'ROOM', color: '#52525b' };
     this.add.text(RW / 2, 60, typeLabel.text, { fontFamily: 'Courier New, monospace', fontSize: '16px', color: typeLabel.color, fontStyle: 'bold' }).setOrigin(0.5);
     this.add.text(RW / 2, RH - 30, `floor ${this.floor.floorIndex}  room (${room.gx}, ${room.gy})  ${room.type}`, { fontFamily: 'Courier New, monospace', fontSize: '12px', color: '#3f3f46' }).setOrigin(0.5);
     this.locked = false;
@@ -174,7 +173,7 @@ export default class GameScene extends Phaser.Scene {
     this.cameras.main.centerOn(RW / 2, RH / 2);
 
     // Room label
-    const typeLabel = { START: { text: 'START', color: '#4ade80' }, ENEMY: { text: 'ROOM', color: '#52525b' }, EMPTY: { text: 'EMPTY ROOM', color: '#52525b' }, TREASURE: { text: 'TREASURE', color: '#facc15' }, BOSS: { text: 'BOSS ROOM', color: '#dc2626' } }[room.type] || { text: 'ROOM', color: '#52525b' };
+    const typeLabel = { STARTER: { text: 'START', color: '#4ade80' }, START: { text: 'START', color: '#4ade80' }, ENEMY: { text: 'ROOM', color: '#52525b' }, EMPTY: { text: 'EMPTY ROOM', color: '#52525b' }, TREASURE: { text: 'TREASURE', color: '#facc15' }, BOSS: { text: 'BOSS ROOM', color: '#dc2626' } }[room.type] || { text: 'ROOM', color: '#52525b' };
     this.add.text(RW / 2, 60, typeLabel.text, { fontFamily: 'Courier New, monospace', fontSize: '16px', color: typeLabel.color, fontStyle: 'bold' }).setOrigin(0.5);
     this.add.text(RW / 2, RH - 30, `${this.floorTheme} — floor ${this.floor.floorIndex}  (${room.gx}, ${room.gy})`, { fontFamily: 'Courier New, monospace', fontSize: '12px', color: '#3f3f46' }).setOrigin(0.5);
 

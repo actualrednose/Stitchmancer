@@ -158,7 +158,7 @@ export function generateFloor(floorIndex = 1) {
   const bossRoomKey = key(bossRoom.gx, bossRoom.gy);
 
   // --- Step 4: Assign room types to the remaining rooms ---
-  start.type = 'START';
+  start.type = 'STARTER';
   const contentRooms = Array.from(rooms.values()).filter(r => !r.isStart && !r.isBoss);
   assignRoomTypes(contentRooms);
 
