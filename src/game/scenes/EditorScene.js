@@ -623,7 +623,7 @@ export default class EditorScene extends Phaser.Scene {
   _startTest() {
     this.testing = true;
     this.gridGfx.setVisible(false);
-    if (this.edgeTileLayer) this.edgeTileLayer.setVisible(false);
+    // Keep edge tiles + painted tiles visible during test mode
     if (this.objectGfx) this.objectGfx.setVisible(false);
     if (this.paletteElements) this.paletteElements.forEach(e => e.setVisible(false));
     if (this.infoTexts) this.infoTexts.forEach(t => t.setVisible(false));
@@ -680,7 +680,6 @@ export default class EditorScene extends Phaser.Scene {
     if (this.testText) { this.testText.destroy(); this.testText = null; }
 
     this.gridGfx.setVisible(true);
-    if (this.edgeTileLayer) this.edgeTileLayer.setVisible(true);
     if (this.objectGfx) this.objectGfx.setVisible(true);
     if (this.paletteElements) this.paletteElements.forEach(e => e.setVisible(true));
     if (this.infoTexts) this.infoTexts.forEach(t => t.setVisible(true));
