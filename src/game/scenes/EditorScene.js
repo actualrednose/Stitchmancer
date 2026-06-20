@@ -38,6 +38,7 @@ const TILESET_COLS = 8;     // tiles per row in the tileset
 const TILESET_ROWS = 8;     // tiles per col
 const MAX_TILE_ID = TILESET_COLS * TILESET_ROWS - 1; // 63
 const MAX_TILESETS_PER_FLOOR = 5; // try loading tileset_{theme}_1 through _5
+const DEFAULT_FLOOR_TILE = 16;    // tile 17 (0-indexed) — auto-placed on all non-edge cells
 
 const PALETTE = [
   { key: 'wall',    label: '1: Wall',    color: '#3f3f46', desc: 'Collidable barrier' },
@@ -80,6 +81,7 @@ export default class EditorScene extends Phaser.Scene {
     this.tileMode = false;
     this.selectedTile = 0;
     this.tileLayer_mode = 'floor'; // 'floor' or 'overlay'
+    this.tilePaletteVisible = true; // can be hidden with key 0
     this.roomTypeIndex = 1;
     this.floorThemeIndex = 0;
     this.spawnerEnemy = 'crawler';
@@ -236,7 +238,7 @@ export default class EditorScene extends Phaser.Scene {
     }
     this.tilePaletteElements = [];
 
-    if (!this.tileMode) return;
+    if (!this.tileMode || !this.tilePaletteVisible) return;
 
     // Panel background on the right side
     const panelW = 160;
@@ -340,7 +342,8 @@ export default class EditorScene extends Phaser.Scene {
       const ts = this.currentTileset || 'none';
       const tsNum = this._tilesetIndex + 1;
       const tsTotal = this._availableTilesets.length;
-      lines.push(`Tile: #${this.selectedTile}  |  Layer: ${this.tileLayer_mode}  |  Tileset: ${tsNum}/${tsTotal}  [7 exit, 9 layer, Q/E tile, 8 tileset]`);
+      const paletteHint = this.tilePaletteVisible ? '[0 hide palette]' : '[0 show palette]';
+      lines.push(`Tile: #${this.selectedTile}  |  Layer: ${this.tileLayer_mode}  |  Tileset: ${tsNum}/${tsTotal}  [7 exit, 9 layer, Q/E tile, 8 tileset, ${paletteHint}]`);
     } else if (this.selectedType === 'spawner') {
       lines.push(`Spawner: ${this.spawnerEnemy} x${this.spawnerCount}  [Q/E cycle enemy, [/] count]`);
     } else {
@@ -360,8 +363,8 @@ export default class EditorScene extends Phaser.Scene {
   _setupInput() {
     this.input.on('pointerdown', (pointer) => {
       if (this.confirmAction || this.testing) return;
-      // Ignore clicks on the tile palette area (right side when in tile mode)
-      if (this.tileMode && pointer.worldX > ROOM_W - 170) return;
+      // Ignore clicks on the tile palette area (right side when in tile mode + visible)
+      if (this.tileMode && this.tilePaletteVisible && pointer.worldX > ROOM_W - 170) return;
       if (pointer.rightButtonDown()) {
         this._deleteAt(pointer.worldX, pointer.worldY);
         this._isDragging = true;
@@ -377,7 +380,7 @@ export default class EditorScene extends Phaser.Scene {
     this.input.on('pointermove', (pointer) => {
       if (!this._isDragging || this.confirmAction || this.testing) return;
       if (!pointer.isDown) { this._isDragging = false; return; }
-      if (this.tileMode && pointer.worldX > ROOM_W - 170) return;
+      if (this.tileMode && this.tilePaletteVisible && pointer.worldX > ROOM_W - 170) return;
       const cellKey = `${this._snap(pointer.worldX)},${this._snap(pointer.worldY)}`;
       if (cellKey !== this._lastDragCell) {
         if (this._isRightDrag) this._deleteAt(pointer.worldX, pointer.worldY);
@@ -414,6 +417,11 @@ export default class EditorScene extends Phaser.Scene {
         this._redrawPalette(); this._drawTilePalette(); this._updateInfoBar();
       } else if (num === 9 && this.tileMode) {
         this.tileLayer_mode = this.tileLayer_mode === 'floor' ? 'overlay' : 'floor';
+        this._updateInfoBar();
+      } else if (num === 0 && this.tileMode) {
+        // Toggle tile palette visibility
+        this.tilePaletteVisible = !this.tilePaletteVisible;
+        this._drawTilePalette();
         this._updateInfoBar();
       }
     });
@@ -499,8 +507,10 @@ export default class EditorScene extends Phaser.Scene {
     if (this._isEdgeCell(sx, sy)) return;
 
     if (this.tileMode) {
-      // Paint tile — store tileId + layer ('floor' or 'overlay')
-      this.tiles[`${sx},${sy}`] = { t: this.selectedTile, layer: this.tileLayer_mode };
+      // Paint tile — tiles stack (array per cell)
+      const cellKey = `${sx},${sy}`;
+      if (!this.tiles[cellKey]) this.tiles[cellKey] = [];
+      this.tiles[cellKey].push({ t: this.selectedTile, layer: this.tileLayer_mode });
       this._redrawTiles();
       this._redrawObjects(); // walls may need hiding
       return;
@@ -524,9 +534,13 @@ export default class EditorScene extends Phaser.Scene {
     const sx = this._snap(x), sy = this._snap(y);
     const cellKey = `${sx},${sy}`;
 
-    // Delete tile if present
-    if (this.tiles[cellKey] !== undefined) {
-      delete this.tiles[cellKey];
+    // Delete top tile if present (pop the last tile in the stack)
+    if (this.tiles[cellKey] && this.tiles[cellKey].length > 0) {
+      this.tiles[cellKey].pop();
+      // If only the default floor tile remains, remove the cell entirely
+      if (this.tiles[cellKey].length === 0) {
+        delete this.tiles[cellKey];
+      }
       this._redrawTiles();
       this._redrawObjects(); // walls may need unhiding
     }
@@ -546,17 +560,14 @@ export default class EditorScene extends Phaser.Scene {
 
   _redrawTiles() {
     if (this.tileLayer) this.tileLayer.destroy(true);
-    // Destroy overlay tiles individually (they're not in a container)
     if (this.overlayTileSprites) this.overlayTileSprites.forEach(s => { if (s && s.active) s.destroy(); });
     this.overlayTileSprites = [];
 
     this.tileLayer = this.add.container(0, 0);
     this.tileLayer.setDepth(1);
 
-    for (const [key, tileData] of Object.entries(this.tiles)) {
-      const [x, y] = key.split(',').map(Number);
-      const tileId = tileData.t;
-      const layer = tileData.layer || 'floor';
+    // Helper to create a tile sprite
+    const makeTileSprite = (x, y, tileId) => {
       const srcCol = tileId % TILESET_COLS;
       const srcRow = Math.floor(tileId / TILESET_COLS);
       const sprite = this.add.image(x + GRID / 2, y + GRID / 2, this.currentTileset);
@@ -565,17 +576,35 @@ export default class EditorScene extends Phaser.Scene {
       sprite.x = x - srcCol * TILE_SIZE * TILE_SCALE;
       sprite.y = y - srcRow * TILE_SIZE * TILE_SCALE;
       sprite.setScale(TILE_SCALE);
+      return sprite;
+    };
 
-      if (layer === 'overlay') {
-        // Add directly to scene (NOT in a container) so setDepth() works
-        // relative to the player's body parts (depth 3-6).
-        sprite.setDepth(5); // default: behind player; updated each frame in test mode
-        // Store the grid Y (world position of the tile's top edge) for depth sorting,
-        // because sprite.y is offset by the crop positioning trick.
-        sprite._gridY = y;
-        this.overlayTileSprites.push(sprite);
-      } else {
-        this.tileLayer.add(sprite);
+    // Iterate all non-edge grid cells
+    const cols = Math.floor(ROOM_W / GRID);
+    const rows = Math.floor(ROOM_H / GRID);
+    for (let gy = 1; gy < rows - 1; gy++) {
+      for (let gx = 1; gx < cols - 1; gx++) {
+        const x = gx * GRID, y = gy * GRID;
+        const cellKey = `${x},${y}`;
+        const stack = this.tiles[cellKey];
+
+        if (!stack || stack.length === 0) {
+          // No user-placed tiles — show default floor tile
+          const sprite = makeTileSprite(x, y, DEFAULT_FLOOR_TILE);
+          this.tileLayer.add(sprite);
+        } else {
+          // Render all tiles in the stack (bottom to top)
+          for (const tileData of stack) {
+            const sprite = makeTileSprite(x, y, tileData.t);
+            if (tileData.layer === 'overlay') {
+              sprite.setDepth(5);
+              sprite._gridY = y;
+              this.overlayTileSprites.push(sprite);
+            } else {
+              this.tileLayer.add(sprite);
+            }
+          }
+        }
       }
     }
   }
@@ -588,8 +617,9 @@ export default class EditorScene extends Phaser.Scene {
       const item = PALETTE.find(p => p.key === obj.type);
       const color = hexToInt(item?.color || '#ffffff');
       if (obj.type === 'wall') {
-        // Hide wall visual if a tile covers this cell
-        if (this.tiles[`${obj.x},${obj.y}`] !== undefined) continue;
+        // Hide wall visual if any tile covers this cell
+        const stack = this.tiles[`${obj.x},${obj.y}`];
+        if (stack && stack.length > 0) continue;
         g.fillStyle(color, 0.8);
         g.fillRect(obj.x, obj.y, obj.w, obj.h);
         g.lineStyle(2, 0x0a0a0c, 1);
@@ -621,11 +651,13 @@ export default class EditorScene extends Phaser.Scene {
   _export() {
     const rt = ROOM_TYPES[this.roomTypeIndex];
     const ft = FLOOR_THEMES[this.floorThemeIndex];
-    // Convert tiles map to array
+    // Convert tiles map to array (flattened, preserving stack order)
     const tileArray = [];
-    for (const [key, tileData] of Object.entries(this.tiles)) {
+    for (const [key, stack] of Object.entries(this.tiles)) {
       const [x, y] = key.split(',').map(Number);
-      tileArray.push({ x, y, t: tileData.t, layer: tileData.layer || 'floor' });
+      for (const tileData of stack) {
+        tileArray.push({ x, y, t: tileData.t, layer: tileData.layer || 'floor' });
+      }
     }
     const template = {
       id: `${ft.toLowerCase()}_${rt.toLowerCase()}_${Date.now()}`,
