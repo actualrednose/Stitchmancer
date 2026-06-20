@@ -34,7 +34,7 @@ export default class GameScene extends Phaser.Scene {
     this.enemies = []; this.projectiles = []; this.pickups = []; this.boss = null; this.bossDefeated = false;
     this.paused = false; this.hitStopUntil = 0;
     this.stats = { roomsVisited: 1, enemiesKilled: 0, graftsCollected: 0, floorReached: this.floor.floorIndex };
-    this.persistentGrafts = new GraftManager(); this.persistentHp = CONFIG.PLAYER.MAX_HP;
+    this.persistentGrafts = new GraftManager(); this.persistentHp = CONFIG.PLAYER.MAX_HP; this.persistentGodMode = false;
     this._buildRoom(this.currentRoom, null);
     this.input.keyboard.on('keydown-ESC', () => { if (this.player?.dead || this.bossDefeated) { this.scene.stop('UIScene'); this.scene.start('MenuScene'); return; } if (this.paused) this._resume(); else this._pause(); });
     this.input.keyboard.on('keydown-Q', () => { if (this.paused) { this.scene.stop('UIScene'); this.scene.start('MenuScene'); } });
@@ -100,7 +100,7 @@ export default class GameScene extends Phaser.Scene {
 
   _transitionTo(dir) {
     this._transitioning = true; const nextRoom = this.currentRoom.neighbors[dir]; if (!nextRoom) return;
-    if (this.player) { this.persistentHp = this.player.dead ? 0 : this.player.hp; if (this.player.grafts && this.persistentGrafts) { for (const slot of Object.values(SLOT)) { const part = this.player.grafts.getPart(slot); if (part) this.persistentGrafts.equip(part); else this.persistentGrafts.unequip(slot); } } }
+    if (this.player) { this.persistentHp = this.player.dead ? 0 : this.player.hp; this.persistentGodMode = this.player.godMode; if (this.player.grafts && this.persistentGrafts) { for (const slot of Object.values(SLOT)) { const part = this.player.grafts.getPart(slot); if (part) this.persistentGrafts.equip(part); else this.persistentGrafts.unequip(slot); } } }
     if (this.currentRoom && this.pickups) { this.currentRoom.droppedPickups = this.pickups.filter(p => !p.collected).map(p => { if (p instanceof HealthPotion) return { kind: 'potion', x: p.x, y: p.y }; return { kind: 'part', x: p.x, y: p.y, part: p.part }; }); }
     for (const e of this.enemies) e.destroy(); for (const p of this.projectiles) p.destroy(); for (const p of this.pickups) p.destroy(); this.boss = null;
     this.walls.clear(true, true); this.player.destroy(); this.children.removeAll();

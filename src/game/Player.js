@@ -47,6 +47,8 @@ export default class Player {
     this._healOnHit = false; this._healOnHitAmount = 0;  // Shambler Arm
     this._leapState = { left: { until: 0, lastAt: 0, dx: 0, dy: 0 }, right: { until: 0, lastAt: 0, dx: 0, dy: 0 } };  // Shambler Leg
     this.godMode = false;  // Debug god mode
+    // Restore god mode from previous room if it was active
+    if (scene.persistentGodMode) this.godMode = scene.persistentGodMode;
     this._keyQHandler = () => this.tryAttack('left'); this._keyEHandler = () => this.tryAttack('right');
     scene.input.keyboard.on('keydown-Q', this._keyQHandler); scene.input.keyboard.on('keydown-E', this._keyEHandler);
 
@@ -60,9 +62,10 @@ export default class Player {
     this._keyHHandler = () => this._tryConsume();
     scene.input.keyboard.on('keydown-H', this._keyHHandler);
 
-    // Debug god mode toggle: F12
-    scene.input.keyboard.on('keydown-F12', () => {
+    // Debug god mode toggle: P (persists across rooms via persistentGodMode)
+    scene.input.keyboard.on('keydown-P', () => {
       this.godMode = !this.godMode;
+      if (this.scene) this.scene.persistentGodMode = this.godMode;
       console.log('[Stitchmancer] God mode:', this.godMode);
     });
 
