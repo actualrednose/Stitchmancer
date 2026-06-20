@@ -28,14 +28,22 @@ export default class GameScene extends Phaser.Scene {
     this.load.image('shambler_arm', `${bp}/sprites/player/Gaol/shambler_arm.png`);
     this.load.image('shambler_leg', `${bp}/sprites/player/Gaol/shambler_leg.png`);
     this.load.image('shambler_head', `${bp}/sprites/player/Gaol/shambler_head.png`);
+    // Load tilesets for all floor themes
+    for (const theme of CONFIG.FLOOR_THEMES) {
+      const t = theme.toLowerCase();
+      for (let n = 1; n <= 5; n++) {
+        this.load.image(`tileset_${t}_${n}`, `${bp}/tilesets/tileset_${t}_${n}.png`);
+      }
+    }
   }
 
   async create() {
+    // First floor is always Gaol
+    this.floorTheme = 'Gaol';
+
     // Load room templates before building the first room
     await RoomTemplateLoader.loadAllTemplates();
 
-    // First floor is always Gaol
-    this.floorTheme = 'Gaol';
     this.floor = generateFloor(1); this.currentRoom = this.floor.start; this.currentRoom.visited = true;
     this.enemies = []; this.projectiles = []; this.pickups = []; this.boss = null; this.bossDefeated = false;
     this.paused = false; this.hitStopUntil = 0;
@@ -67,6 +75,7 @@ export default class GameScene extends Phaser.Scene {
 
     // Check for a room template for this floor theme + room type
     const template = RoomTemplateLoader.getTemplate(this.floorTheme, room.type);
+    console.log('[GameScene] _buildRoom:', this.floorTheme, room.type, 'template found:', !!template);
     if (template) {
       this._buildRoomFromTemplate(room, enteredFromDir, template);
       return;

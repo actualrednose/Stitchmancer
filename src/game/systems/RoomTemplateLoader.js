@@ -35,13 +35,17 @@ async function loadAllTemplates() {
       const resp = await fetch(`${TEMPLATE_DIR}/manifest.json`);
       if (resp.ok) {
         const manifest = await resp.json();
+        console.log('[RoomTemplateLoader] Manifest loaded:', manifest.files.length, 'files');
         for (const filename of manifest.files) {
           await loadTemplateFile(filename);
         }
+        console.log('[RoomTemplateLoader] Cache keys:', Object.keys(templateCache));
         return templateCache;
+      } else {
+        console.log('[RoomTemplateLoader] Manifest fetch failed:', resp.status);
       }
     } catch (e) {
-      // No manifest — fall through to brute-force loading
+      console.log('[RoomTemplateLoader] No manifest:', e.message);
     }
 
     // Brute-force: try loading templates with common naming patterns
