@@ -153,14 +153,32 @@ export default class EditorScene extends Phaser.Scene {
   // --- Input ---
 
   _setupInput() {
+    this._isDragging = false;
+    this._lastDragCell = null;
+
     this.input.on('pointerdown', (pointer) => {
       if (this.confirmAction || this.testing) return;
-      if (pointer.rightButtonDown()) this._deleteAt(pointer.worldX, pointer.worldY);
-      else this._placeAt(pointer.worldX, pointer.worldY);
+      if (pointer.rightButtonDown()) {
+        this._deleteAt(pointer.worldX, pointer.worldY);
+      } else {
+        this._placeAt(pointer.worldX, pointer.worldY);
+        this._isDragging = true;
+        this._lastDragCell = `${this._snap(pointer.worldX)},${this._snap(pointer.worldY)}`;
+      }
     });
+    this.input.on('pointermove', (pointer) => {
+      if (!this._isDragging || this.confirmAction || this.testing) return;
+      if (!pointer.isDown) { this._isDragging = false; return; }
+      const cellKey = `${this._snap(pointer.worldX)},${this._snap(pointer.worldY)}`;
+      if (cellKey !== this._lastDragCell) {
+        this._placeAt(pointer.worldX, pointer.worldY);
+        this._lastDragCell = cellKey;
+      }
+    });
+    this.input.on('pointerup', () => { this._isDragging = false; this._lastDragCell = null; });
     this.input.mouse.disableContextMenu();
 
-    // Number keys 1-6: select object type
+    // Number keys 1-6: select object type. Also handle Y/N for confirmations.
     this.input.keyboard.on('keydown', (event) => {
       if (this.confirmAction) {
         if (event.key === 'y' || event.key === 'Y') {
@@ -168,7 +186,7 @@ export default class EditorScene extends Phaser.Scene {
           else if (this.confirmAction === 'menu') this.scene.start('MenuScene');
           this.confirmAction = null;
           this._updateInfoBar();
-        } else if (event.key === 'n' || event.key === 'N' || event.key === 'Escape') {
+        } else if (event.key === 'n' || event.key === 'N') {
           this.confirmAction = null;
           this._updateInfoBar();
         }
