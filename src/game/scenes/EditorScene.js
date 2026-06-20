@@ -354,7 +354,7 @@ export default class EditorScene extends Phaser.Scene {
       const item = PALETTE.find(p => p.key === this.selectedType);
       lines.push(`Selected: ${item?.label || '?'} - ${item?.desc || ''}`);
     }
-    lines.push('L-click: place  R-click: delete  C: clear  X: export  V: test  7: tiles  ESC: menu');
+    lines.push('L-click: place  R-click: delete  C: clear  X: export  I: import  V: test  7: tiles  ESC: menu');
     this.infoTexts = lines.map((line, i) =>
       this.add.text(20, 8 + i * 14, line, {
         fontFamily: 'Courier New, monospace', fontSize: '12px', color: '#a1a1aa',
@@ -491,6 +491,7 @@ export default class EditorScene extends Phaser.Scene {
       this.confirmAction = 'clear'; this._updateInfoBar();
     });
     this.input.keyboard.on('keydown-X', () => { if (!this.confirmAction && !this.testing) this._export(); });
+    this.input.keyboard.on('keydown-I', () => { if (!this.confirmAction && !this.testing) this._import(); });
     this.input.keyboard.on('keydown-V', () => { if (!this.confirmAction && !this.testing) this._startTest(); });
     this.input.keyboard.on('keydown-ESC', () => {
       if (this.confirmAction) { this.confirmAction = null; this._updateInfoBar(); return; }
@@ -683,6 +684,85 @@ export default class EditorScene extends Phaser.Scene {
       fontStyle: 'bold', stroke: '#000', strokeThickness: 4,
     }).setOrigin(0.5).setDepth(200);
     this.tweens.add({ targets: msg, alpha: 0, duration: 1500, ease: 'Quad.out', onComplete: () => msg.destroy() });
+  }
+
+  // --- Import ---
+
+  _import() {
+    // Create a hidden file input, let the user select a JSON file, then load it.
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.style.display = 'none';
+    document.body.appendChild(input);
+
+    input.onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) { document.body.removeChild(input); return; }
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const data = JSON.parse(ev.target.result);
+
+          // Load room type
+          if (data.type) {
+            const idx = ROOM_TYPES.indexOf(data.type);
+            if (idx >= 0) this.roomTypeIndex = idx;
+          }
+
+          // Load floor theme
+          if (data.floorTheme) {
+            const fi = FLOOR_THEMES.indexOf(data.floorTheme);
+            if (fi >= 0) {
+              this.floorThemeIndex = fi;
+              this._tilesetIndex = 0;
+              this._refreshTilesets();
+              this._drawEdgeTiles();
+            }
+          }
+
+          // Load objects
+          this.objects = (data.objects || []).map(o => ({ ...o }));
+
+          // Load tiles (convert flat array back to stacked cell map)
+          this.tiles = {};
+          if (data.tiles) {
+            for (const t of data.tiles) {
+              const cellKey = `${t.x},${t.y}`;
+              if (!this.tiles[cellKey]) this.tiles[cellKey] = [];
+              this.tiles[cellKey].push({ t: t.t, layer: t.layer || 'floor' });
+            }
+          }
+
+          // Redraw everything
+          this._redrawTiles();
+          this._redrawObjects();
+          this._redrawPalette();
+          this._drawTilePalette();
+          this._updateInfoBar();
+
+          // Show success message
+          const msg = this.add.text(ROOM_W / 2, ROOM_H / 2, 'IMPORTED!', {
+            fontFamily: 'Courier New, monospace', fontSize: '48px', color: '#22c55e',
+            fontStyle: 'bold', stroke: '#000', strokeThickness: 4,
+          }).setOrigin(0.5).setDepth(200);
+          this.tweens.add({ targets: msg, alpha: 0, duration: 1500, ease: 'Quad.out', onComplete: () => msg.destroy() });
+
+        } catch (err) {
+          console.error('[Editor] Import failed:', err);
+          const msg = this.add.text(ROOM_W / 2, ROOM_H / 2, 'IMPORT FAILED!', {
+            fontFamily: 'Courier New, monospace', fontSize: '36px', color: '#ef4444',
+            fontStyle: 'bold', stroke: '#000', strokeThickness: 4,
+          }).setOrigin(0.5).setDepth(200);
+          this.tweens.add({ targets: msg, alpha: 0, duration: 2000, ease: 'Quad.out', onComplete: () => msg.destroy() });
+        }
+        document.body.removeChild(input);
+      };
+      reader.readAsText(file);
+    };
+
+    input.click();
   }
 
   // --- Test play ---
