@@ -37,6 +37,7 @@ const TILE_SCALE = 32 / 18; // 18 * (32/18) = 32 = GRID
 const TILESET_COLS = 8;     // tiles per row in the tileset
 const TILESET_ROWS = 8;     // tiles per col
 const MAX_TILE_ID = TILESET_COLS * TILESET_ROWS - 1; // 63
+const MAX_TILESETS_PER_FLOOR = 5; // try loading tileset_{theme}_1 through _5
 
 const PALETTE = [
   { key: 'wall',    label: '1: Wall',    color: '#3f3f46', desc: 'Collidable barrier' },
@@ -54,26 +55,32 @@ export default class EditorScene extends Phaser.Scene {
   constructor() { super('EditorScene'); }
 
   preload() {
-    // Load the tileset. The user replaces /public/tilesets/template.png
-    // with their actual tileset (same dimensions: 128×128, 8×8 grid of 16px tiles).
     const bp = (typeof window !== 'undefined' && window.location.origin) ? window.location.origin : '';
-    this.load.image('tileset', `${bp}/tilesets/template.png`);
-    // Also load player sprites for test mode
+    // Load player sprites for test mode
     this.load.image('player-torso', `${bp}/sprites/player/default-torso.png`);
     this.load.image('player-head', `${bp}/sprites/player/default-head.png`);
     this.load.image('player-arm', `${bp}/sprites/player/default-arm.png`);
     this.load.image('player-leg', `${bp}/sprites/player/default-leg.png`);
+    // Load tilesets for ALL floor themes so switching themes is instant.
+    // Naming convention: tileset_{theme}_{n}.png where theme is lowercase.
+    for (const theme of FLOOR_THEMES) {
+      const t = theme.toLowerCase();
+      for (let n = 1; n <= MAX_TILESETS_PER_FLOOR; n++) {
+        const key = `tileset_${t}_${n}`;
+        this.load.image(key, `${bp}/tilesets/${key}.png`);
+      }
+    }
   }
 
   create() {
     this.cameras.main.setBackgroundColor('#0a0a0c');
     this.objects = [];
-    this.tiles = {};          // { "x,y": tileId } — sparse map of painted tiles
+    this.tiles = {};
     this.selectedType = 'wall';
-    this.tileMode = false;    // false = object mode, true = tile paint mode
-    this.selectedTile = 0;    // currently selected tile ID
-    this.roomTypeIndex = 1;   // ENEMY
-    this.floorThemeIndex = 0; // Gaol
+    this.tileMode = false;
+    this.selectedTile = 0;
+    this.roomTypeIndex = 1;
+    this.floorThemeIndex = 0;
     this.spawnerEnemy = 'crawler';
     this.spawnerCount = 2;
     this.confirmAction = null;
@@ -82,11 +89,38 @@ export default class EditorScene extends Phaser.Scene {
     this._isRightDrag = false;
     this._lastDragCell = null;
 
+    // Build list of available tileset texture keys for the current floor theme.
+    // Phaser textures that failed to load won't exist in the texture cache.
+    this._availableTilesets = [];
+    this._tilesetIndex = 0;
+    this._refreshTilesets();
+
     this._drawGrid();
     this._drawPalette();
     this._drawInfoBar();
     this._drawTilePalette();
     this._setupInput();
+  }
+
+  /** Rebuild the list of tileset textures that actually loaded for the current floor theme. */
+  _refreshTilesets() {
+    const theme = FLOOR_THEMES[this.floorThemeIndex].toLowerCase();
+    this._availableTilesets = [];
+    for (let n = 1; n <= MAX_TILESETS_PER_FLOOR; n++) {
+      const key = `tileset_${theme}_${n}`;
+      if (this.textures.exists(key)) {
+        this._availableTilesets.push(key);
+      }
+    }
+    // Clamp tileset index
+    if (this._tilesetIndex >= this._availableTilesets.length) {
+      this._tilesetIndex = 0;
+    }
+  }
+
+  /** Get the currently selected tileset texture key (or null if none loaded). */
+  get currentTileset() {
+    return this._availableTilesets[this._tilesetIndex] || null;
   }
 
   // --- Grid ---
@@ -183,7 +217,7 @@ export default class EditorScene extends Phaser.Scene {
       // Extract tile from tileset texture
       const srcCol = i % TILESET_COLS;
       const srcRow = Math.floor(i / TILESET_COLS);
-      const sprite = this.add.image(tx + tileDisplaySize / 2, ty + tileDisplaySize / 2, 'tileset');
+      const sprite = this.add.image(tx + tileDisplaySize / 2, ty + tileDisplaySize / 2, this.currentTileset);
       sprite.setOrigin(0, 0);
       sprite.setCrop(srcCol * TILE_SIZE, srcRow * TILE_SIZE, TILE_SIZE, TILE_SIZE);
       // Position the crop correctly: move sprite so the cropped tile is centered
@@ -253,7 +287,10 @@ export default class EditorScene extends Phaser.Scene {
     const lines = [`Floor: ${ft} [F]  |  Room Type: ${rt} [T]`];
 
     if (this.tileMode) {
-      lines.push(`Tile mode: tile #${this.selectedTile}  [Q/E cycle, 7 to exit tile mode]`);
+      const ts = this.currentTileset || 'none';
+      const tsNum = this._tilesetIndex + 1;
+      const tsTotal = this._availableTilesets.length;
+      lines.push(`Tile mode: tile #${this.selectedTile}  |  Tileset: ${ts} (${tsNum}/${tsTotal})  [Tab cycle, 7 exit]`);
     } else if (this.selectedType === 'spawner') {
       lines.push(`Spawner: ${this.spawnerEnemy} x${this.spawnerCount}  [Q/E cycle enemy, [/] count]`);
     } else {
@@ -336,7 +373,20 @@ export default class EditorScene extends Phaser.Scene {
     this.input.keyboard.on('keydown-F', () => {
       if (this.confirmAction || this.testing) return;
       this.floorThemeIndex = (this.floorThemeIndex + 1) % FLOOR_THEMES.length;
+      this._tilesetIndex = 0;
+      this._refreshTilesets();
+      this._redrawTiles();
+      this._drawTilePalette();
       this._updateInfoBar();
+    });
+    this.input.keyboard.on('keydown-TAB', () => {
+      if (this.confirmAction || this.testing) return;
+      if (this._availableTilesets.length > 1) {
+        this._tilesetIndex = (this._tilesetIndex + 1) % this._availableTilesets.length;
+        this._redrawTiles();
+        this._drawTilePalette();
+        this._updateInfoBar();
+      }
     });
     this.input.keyboard.on('keydown-Q', () => {
       if (this.confirmAction || this.testing) return;
@@ -445,7 +495,7 @@ export default class EditorScene extends Phaser.Scene {
       const [x, y] = key.split(',').map(Number);
       const srcCol = tileId % TILESET_COLS;
       const srcRow = Math.floor(tileId / TILESET_COLS);
-      const sprite = this.add.image(x + GRID / 2, y + GRID / 2, 'tileset');
+      const sprite = this.add.image(x + GRID / 2, y + GRID / 2, this.currentTileset);
       sprite.setCrop(srcCol * TILE_SIZE, srcRow * TILE_SIZE, TILE_SIZE, TILE_SIZE);
       sprite.setOrigin(0, 0);
       sprite.x = x - srcCol * TILE_SIZE * TILE_SCALE;
@@ -500,6 +550,7 @@ export default class EditorScene extends Phaser.Scene {
       floorTheme: ft,
       type: rt,
       size: { w: ROOM_W, h: ROOM_H },
+      tileset: this.currentTileset,  // e.g. "tileset_gaol_1"
       tiles: tileArray,
       objects: this.objects.map(o => ({ ...o })),
     };
