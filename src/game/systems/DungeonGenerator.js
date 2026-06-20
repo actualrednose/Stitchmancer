@@ -168,36 +168,31 @@ export function generateFloor(floorIndex = 1) {
 /**
  * Assign room types (ENEMY, EMPTY, TREASURE) to content rooms.
  *
- * Guarantees at least 50% are ENEMY. The remaining rooms are split between
- * EMPTY and TREASURE according to the configured weights. The types are then
- * shuffled randomly and assigned.
+ * Uses weighted distribution from CONFIG.FLOOR.ROOM_TYPE_WEIGHTS.
+ * Current weights: ENEMY=3, EMPTY=2, TREASURE=1 (i.e. 3/6, 2/6, 1/6).
+ * Types are shuffled randomly and assigned.
  */
 function assignRoomTypes(contentRooms) {
   const n = contentRooms.length;
   if (n === 0) return;
 
   const weights = CONFIG.FLOOR.ROOM_TYPE_WEIGHTS;
+  const totalWeight = weights.ENEMY + weights.EMPTY + weights.TREASURE;
 
-  // Guarantee at least ceil(n * 0.5) enemy rooms
-  const minEnemy = Math.ceil(n * 0.5);
-  const remaining = n - minEnemy;
-
-  // Split the remaining rooms between EMPTY and TREASURE
-  const nonEnemyTotal = weights.EMPTY + weights.TREASURE;
-  let emptyCount = Math.round(remaining * weights.EMPTY / nonEnemyTotal);
-  let treasureCount = remaining - emptyCount;
-  // Fix any rounding discrepancy
-  if (emptyCount + treasureCount !== remaining) {
-    treasureCount = remaining - emptyCount;
-  }
+  // Calculate counts proportional to weights
+  let enemyCount = Math.round(n * weights.ENEMY / totalWeight);
+  let emptyCount = Math.round(n * weights.EMPTY / totalWeight);
+  let treasureCount = n - enemyCount - emptyCount;
+  // Fix any rounding discrepancy (treasure absorbs the remainder)
+  if (treasureCount < 0) { emptyCount += treasureCount; treasureCount = 0; }
 
   // Build the type array
   const types = [];
-  for (let i = 0; i < minEnemy; i++) types.push('ENEMY');
+  for (let i = 0; i < enemyCount; i++) types.push('ENEMY');
   for (let i = 0; i < emptyCount; i++) types.push('EMPTY');
   for (let i = 0; i < treasureCount; i++) types.push('TREASURE');
 
-  // Fisher-Yates shuffle so the assignment is random
+  // Fisher-Yates shuffle
   for (let i = types.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [types[i], types[j]] = [types[j], types[i]];
