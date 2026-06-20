@@ -160,9 +160,13 @@ export default class EditorScene extends Phaser.Scene {
       if (this.confirmAction || this.testing) return;
       if (pointer.rightButtonDown()) {
         this._deleteAt(pointer.worldX, pointer.worldY);
+        this._isDragging = true;
+        this._isRightDrag = true;
+        this._lastDragCell = `${this._snap(pointer.worldX)},${this._snap(pointer.worldY)}`;
       } else {
         this._placeAt(pointer.worldX, pointer.worldY);
         this._isDragging = true;
+        this._isRightDrag = false;
         this._lastDragCell = `${this._snap(pointer.worldX)},${this._snap(pointer.worldY)}`;
       }
     });
@@ -171,11 +175,12 @@ export default class EditorScene extends Phaser.Scene {
       if (!pointer.isDown) { this._isDragging = false; return; }
       const cellKey = `${this._snap(pointer.worldX)},${this._snap(pointer.worldY)}`;
       if (cellKey !== this._lastDragCell) {
-        this._placeAt(pointer.worldX, pointer.worldY);
+        if (this._isRightDrag) this._deleteAt(pointer.worldX, pointer.worldY);
+        else this._placeAt(pointer.worldX, pointer.worldY);
         this._lastDragCell = cellKey;
       }
     });
-    this.input.on('pointerup', () => { this._isDragging = false; this._lastDragCell = null; });
+    this.input.on('pointerup', () => { this._isDragging = false; this._isRightDrag = false; this._lastDragCell = null; });
     this.input.mouse.disableContextMenu();
 
     // Number keys 1-6: select object type. Also handle Y/N for confirmations.
