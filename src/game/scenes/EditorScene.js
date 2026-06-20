@@ -379,7 +379,7 @@ export default class EditorScene extends Phaser.Scene {
       this._drawTilePalette();
       this._updateInfoBar();
     });
-    this.input.keyboard.on('keydown-TAB', () => {
+    this.input.keyboard.on('keydown-8', () => {
       if (this.confirmAction || this.testing) return;
       if (this._availableTilesets.length > 1) {
         this._tilesetIndex = (this._tilesetIndex + 1) % this._availableTilesets.length;
