@@ -570,6 +570,9 @@ export default class EditorScene extends Phaser.Scene {
         // Add directly to scene (NOT in a container) so setDepth() works
         // relative to the player's body parts (depth 3-6).
         sprite.setDepth(5); // default: behind player; updated each frame in test mode
+        // Store the grid Y (world position of the tile's top edge) for depth sorting,
+        // because sprite.y is offset by the crop positioning trick.
+        sprite._gridY = y;
         this.overlayTileSprites.push(sprite);
       } else {
         this.tileLayer.add(sprite);
@@ -727,11 +730,9 @@ export default class EditorScene extends Phaser.Scene {
         const playerFeetY = this.testPlayer.sprite.y + 20;
         for (const sprite of this.overlayTileSprites) {
           if (!sprite || !sprite.active) continue;
-          // sprite.y is the world y of the sprite's origin (top-left after crop offset).
-          // The tile's visual top edge in world coords is approximately sprite.y
-          // (since origin is 0,0 and the crop starts at the tile's first row).
-          // We compare this to the player's feet position.
-          if (sprite.y >= playerFeetY) {
+          // Use the stored grid Y (world position of tile's top edge), not sprite.y
+          // (which is offset by the crop positioning trick).
+          if (sprite._gridY >= playerFeetY) {
             sprite.setDepth(7);  // in front of player
           } else {
             sprite.setDepth(2);  // behind player
