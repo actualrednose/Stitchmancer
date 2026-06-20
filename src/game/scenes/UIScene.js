@@ -1,0 +1,34 @@
+import Phaser from '../phaserg.js';
+import { CONFIG, hexToInt } from '../config.js';
+export default class UIScene extends Phaser.Scene {
+  constructor() { super({ key: 'UIScene', active: false }); }
+  create() {
+    this.add.text(16, 12, 'STITCHMANCER', { fontFamily: 'Courier New, monospace', fontSize: '16px', color: CONFIG.COLORS.ACCENT, fontStyle: 'bold' });
+    this.add.text(16, 36, 'Defeat The Maw', { fontFamily: 'Courier New, monospace', fontSize: '13px', color: '#71717a' });
+    this.minimapGfx = this.add.graphics(); this.hpGfx = this.add.graphics();
+    this.floor = null; this.currentRoom = null; this.playerHp = 0; this.playerMaxHp = 1;
+    this.leftGraft = null; this.rightGraft = null; this.headGraft = null; this.leftLegGraft = null; this.rightLegGraft = null;
+    const gs = this.scene.get('GameScene');
+    gs.events.on('room-entered', (p) => { this.floor = p.floor; this.currentRoom = p.room; this._drawMinimap(); });
+    gs.events.on('player-hp-changed', (p) => { this.playerHp = p.hp; this.playerMaxHp = p.max; this._drawHpBar(); });
+    gs.events.on('grafts-changed', (p) => { this.leftGraft = p.left; this.rightGraft = p.right; this.headGraft = p.head; this.leftLegGraft = p.leftLeg; this.rightLegGraft = p.rightLeg; this._drawGraftsPanel(); });
+    if (gs.floor && gs.currentRoom && !this.floor) { this.floor = gs.floor; this.currentRoom = gs.currentRoom; this._drawMinimap(); }
+    if (gs.player && !this.playerMaxHp) { this.playerHp = gs.player.hp; this.playerMaxHp = gs.player.maxHp; this._drawHpBar(); }
+    if (gs.player?.grafts && !this.leftGraft) { this.leftGraft = gs.player.grafts.getPart('ARM_LEFT'); this.rightGraft = gs.player.grafts.getPart('ARM_RIGHT'); this.headGraft = gs.player.grafts.getPart('HEAD'); this.leftLegGraft = gs.player.grafts.getPart('LEG_LEFT'); this.rightLegGraft = gs.player.grafts.getPart('LEG_RIGHT'); this._drawGraftsPanel(); }
+  }
+  _drawHpBar() { const g = this.hpGfx; g.clear(); if (this.playerMaxHp <= 0) return; const bw = 320, bh = 18, x = (CONFIG.GAME_WIDTH - bw) / 2, y = 16; g.fillStyle(0x27272a, 1); g.fillRect(x, y, bw, bh); g.lineStyle(2, 0x3f3f46, 1); g.strokeRect(x, y, bw, bh); const r = Math.max(0, this.playerHp / this.playerMaxHp); if (r > 0) { const fw = Math.floor((bw - 4) * r); let fc; if (r > 0.5) fc = 0x22c55e; else if (r > 0.25) fc = 0xeab308; else fc = 0xef4444; g.fillStyle(fc, 1); g.fillRect(x + 2, y + 2, fw, bh - 4); } if (this._hpText) this._hpText.destroy(); this._hpText = this.add.text(CONFIG.GAME_WIDTH / 2, y + bh / 2, `${this.playerHp} / ${this.playerMaxHp}`, { fontFamily: 'Courier New, monospace', fontSize: '13px', color: '#e4e4e7', fontStyle: 'bold' }).setOrigin(0.5).setDepth(10); }
+  _drawGraftsPanel() { if (this._graftTexts) this._graftTexts.forEach(t => t.destroy()); this._graftTexts = []; const px = CONFIG.GAME_WIDTH - 16, py = 16, lh = 18; const entries = [{ label: 'Head', graft: this.headGraft }, { label: 'Q L arm', graft: this.leftGraft }, { label: 'E R arm', graft: this.rightGraft }, { label: 'L L leg', graft: this.leftLegGraft }, { label: 'R R leg', graft: this.rightLegGraft }]; entries.forEach((e, i) => { const y = py + i * lh; const lc = e.graft ? e.graft.color : '#52525b'; const an = e.graft ? e.graft.name : '-'; const t = this.add.text(px, y, `${e.label}:  ${an}`, { fontFamily: 'Courier New, monospace', fontSize: '12px', color: lc, fontStyle: 'bold' }).setOrigin(1, 0).setDepth(10); this._graftTexts.push(t); }); }
+  _drawMinimap() {
+    if (!this.floor || !this.currentRoom) return; const g = this.minimapGfx; g.clear();
+    const { X, Y, CELL, GAP } = CONFIG.MINIMAP;
+    const visibleRooms = new Set(); for (const room of this.floor.rooms.values()) { if (room.visited) { visibleRooms.add(room); for (const n of Object.values(room.neighbors)) if (n) visibleRooms.add(n); } }
+    let minGx = Infinity, maxGx = -Infinity, minGy = Infinity, maxGy = -Infinity;
+    for (const room of visibleRooms) { minGx = Math.min(minGx, room.gx); maxGx = Math.max(maxGx, room.gx); minGy = Math.min(minGy, room.gy); maxGy = Math.max(maxGy, room.gy); }
+    if (minGx === Infinity) return; const cols = (maxGx - minGx + 1), rows = (maxGy - minGy + 1), mapW = cols * CELL + (cols - 1) * GAP;
+    const ox = X + (180 - mapW) / 2, oy = Y;
+    const vc = hexToInt(CONFIG.MINIMAP.COLOR_VISITED), cc = hexToInt(CONFIG.MINIMAP.COLOR_CURRENT), bc = hexToInt(CONFIG.MINIMAP.COLOR_BOSS), hc = hexToInt(CONFIG.MINIMAP.COLOR_HIDDEN);
+    const lc = hexToInt('#3f3f46'); g.lineStyle(2, lc, 1); const drawn = new Set();
+    for (const room of visibleRooms) { const rx1 = ox + (room.gx - minGx) * (CELL + GAP) + CELL / 2, ry1 = oy + (room.gy - minGy) * (CELL + GAP) + CELL / 2; for (const n of Object.values(room.neighbors)) { if (!n || !visibleRooms.has(n)) continue; const pk = room.id < n.id ? `${room.id}-${n.id}` : `${n.id}-${room.id}`; if (drawn.has(pk)) continue; drawn.add(pk); const rx2 = ox + (n.gx - minGx) * (CELL + GAP) + CELL / 2, ry2 = oy + (n.gy - minGy) * (CELL + GAP) + CELL / 2; g.lineBetween(rx1, ry1, rx2, ry2); } }
+    for (const room of visibleRooms) { const rx = ox + (room.gx - minGx) * (CELL + GAP), ry = oy + (room.gy - minGy) * (CELL + GAP); if (!room.visited) { g.fillStyle(hc, 1); g.fillRect(rx, ry, CELL, CELL); g.lineStyle(1, 0x000000, 0.4); g.strokeRect(rx, ry, CELL, CELL); continue; } let color = vc; if (room === this.currentRoom) color = cc; else if (room.isBoss) color = bc; g.fillStyle(color, 1); g.fillRect(rx, ry, CELL, CELL); g.lineStyle(1, 0x000000, 0.4); g.strokeRect(rx, ry, CELL, CELL); }
+  }
+}

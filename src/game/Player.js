@@ -1,0 +1,118 @@
+import Phaser from './phaserg.js';
+import { CONFIG, hexToInt } from './config.js';
+import { GraftManager, SLOT } from './systems/GraftManager.js';
+import audio from './AudioManager.js';
+
+const BODY_LAYOUT = {
+  torso:    { texture: 'player-torso', w: 38, h: 38, dx: 0,   dy: 2,   scale: 2.1 },
+  head:     { texture: 'player-head',  w: 24, h: 24, dx: 0,   dy: -24, scale: 1.3 },
+  armLeft:  { texture: 'player-arm',   w: 14, h: 28, dx: -26, dy: 2,   scale: 1.6 },
+  armRight: { texture: 'player-arm',   w: 14, h: 28, dx: 26,  dy: 2,   scale: 1.6 },
+  legLeft:  { texture: 'player-leg',   w: 16, h: 22, dx: -8,  dy: 28,  scale: 1.3 },
+  legRight: { texture: 'player-leg',   w: 16, h: 22, dx: 8,   dy: 28,  scale: 1.3 },
+};
+const DEFAULT_TINT = { torso: 0xffffff, head: 0xffffff, armLeft: 0xffffff, armRight: 0xffffff, legLeft: 0xffffff, legRight: 0xffffff };
+const SLOT_TO_PART = { HEAD: 'head', ARM_LEFT: 'armLeft', ARM_RIGHT: 'armRight', LEG_LEFT: 'legLeft', LEG_RIGHT: 'legRight' };
+
+export default class Player {
+  constructor(scene, x, y) {
+    this.scene = scene;
+    const torsoLayout = BODY_LAYOUT.torso;
+    this.sprite = scene.add.rectangle(x, y, torsoLayout.w, torsoLayout.h, 0xffffff, 0);
+    scene.physics.add.existing(this.sprite);
+    this.sprite.body.setSize(torsoLayout.w, torsoLayout.h);
+    this.bodyParts = {};
+    for (const [key, layout] of Object.entries(BODY_LAYOUT)) {
+      const sprite = scene.add.sprite(x, y, layout.texture);
+      sprite.setScale(layout.scale);
+      sprite.setTint(DEFAULT_TINT[key] || 0xffffff);
+      sprite.setDepth(key === 'torso' ? 3 : 4);
+      this.bodyParts[key] = { sprite, layout, defaultTint: DEFAULT_TINT[key] || 0xffffff };
+    }
+    this.label = scene.add.text(x, y, 'STITCHER', { fontFamily: 'Courier New, monospace', fontSize: '10px', color: '#52525b' }).setOrigin(0.5).setDepth(6);
+    this.aimLine = scene.add.graphics(); this.aimLine.setDepth(5);
+    this.attackGfx = scene.add.graphics(); this.attackGfx.setDepth(5);
+    this.cursors = scene.input.keyboard.createCursorKeys();
+    this.keys = scene.input.keyboard.addKeys('W,A,S,D,Q,E');
+    this.facing = { x: 1, y: 0, angle: 0 };
+    this.grafts = new GraftManager();
+    this.baseMaxHp = CONFIG.PLAYER.MAX_HP; this.maxHp = this.baseMaxHp; this.hp = this.maxHp;
+    this.invulnUntil = 0; this.dead = false;
+    this.arms = { left: { lastAttackAt: 0, attackActiveUntil: 0, attackHitSet: new Set(), side: -1 }, right: { lastAttackAt: 0, attackActiveUntil: 0, attackHitSet: new Set(), side: 1 } };
+    this._walkPhase = 0; this._armSwing = { left: 0, right: 0 };
+    this._keyQHandler = () => this.tryAttack('left'); this._keyEHandler = () => this.tryAttack('right');
+    scene.input.keyboard.on('keydown-Q', this._keyQHandler); scene.input.keyboard.on('keydown-E', this._keyEHandler);
+    this._emitGraftsChanged();
+  }
+  get x() { return this.sprite.x; } get y() { return this.sprite.y; }
+  isAttacking(which) { const now = this.scene.time.now; if (which) return now < this.arms[which].attackActiveUntil; return now < this.arms.left.attackActiveUntil || now < this.arms.right.attackActiveUntil; }
+  tryAttack(which) {
+    if (this.dead || this._destroyed) return; const arm = this.arms[which]; if (!arm) return; const now = this.scene.time.now;
+    const ability = this.grafts.getArmAbility(which);
+    if (ability) { if (now - arm.lastAttackAt < ability.cooldown) return; arm.lastAttackAt = now; arm.attackActiveUntil = now + CONFIG.PLAYER.ATTACK_DURATION; ability.fire(this, this.scene, this.facing); audio.play('shoot'); return; }
+    if (now - arm.lastAttackAt < CONFIG.PLAYER.ATTACK_COOLDOWN) return; arm.lastAttackAt = now; arm.attackActiveUntil = now + CONFIG.PLAYER.ATTACK_DURATION; arm.attackHitSet.clear(); audio.play('hit');
+  }
+  equipGraft(part) { const prev = this.grafts.equip(part); this._applyStatMods(); this._refreshGraftIndicators(); this._emitGraftsChanged(); return prev; }
+  _applyStatMods() { const mods = this.grafts.getStatMods(); const oldMaxHp = this.maxHp; this.maxHp = this.baseMaxHp + mods.maxHpBonus; if (this.maxHp > oldMaxHp) this.hp += (this.maxHp - oldMaxHp); this.hp = Math.min(this.hp, this.maxHp); if (this.scene?.events) this.scene.events.emit('player-hp-changed', { hp: this.hp, max: this.maxHp }); }
+  get moveSpeed() { return CONFIG.PLAYER.MOVE_SPEED * this.grafts.getStatMods().moveSpeedMult; }
+  get attackDamageMult() { return this.grafts.getStatMods().attackDamageMult; }
+  get damageTakenMult() { return this.grafts.getStatMods().damageTakenMult; }
+  _refreshGraftIndicators() { for (const [slot, partKey] of Object.entries(SLOT_TO_PART)) { const bp = this.bodyParts[partKey]; if (!bp) continue; const g = this.grafts.getPart(slot); if (g) bp.sprite.setTint(hexToInt(g.color)); else bp.sprite.setTint(bp.defaultTint); } }
+  _emitGraftsChanged() { if (this.scene?.events) this.scene.events.emit('grafts-changed', { left: this.grafts.getPart(SLOT.ARM_LEFT), right: this.grafts.getPart(SLOT.ARM_RIGHT), head: this.grafts.getPart(SLOT.HEAD), leftLeg: this.grafts.getPart(SLOT.LEG_LEFT), rightLeg: this.grafts.getPart(SLOT.LEG_RIGHT) }); }
+  takeDamage(amount, knockbackDir) {
+    if (this.dead) return false; const now = this.scene.time.now; if (now < this.invulnUntil) return false;
+    const actualDamage = Math.round(amount * this.damageTakenMult); this.hp = Math.max(0, this.hp - actualDamage); this.invulnUntil = now + CONFIG.PLAYER.INVULN_AFTER_HIT;
+    const flashTint = hexToInt(CONFIG.COLORS.PLAYER_HIT); for (const bp of Object.values(this.bodyParts)) bp.sprite.setTint(flashTint); this._flashTimer = 120;
+    if (knockbackDir) { const k = CONFIG.PLAYER.KNOCKBACK; this.sprite.body.setVelocity(knockbackDir.x * k, knockbackDir.y * k); }
+    if (this.hp <= 0) this.die(); return true;
+  }
+  die() { if (this.dead) return; this.dead = true; this.sprite.body.setVelocity(0, 0); for (const bp of Object.values(this.bodyParts)) bp.sprite.setTint(0x52525b); if (this.scene.onPlayerDeath) this.scene.onPlayerDeath(); }
+  update() {
+    if (this.dead) { const px = this.sprite.x, py = this.sprite.y, fd = this.facing.x < 0 ? 1 : -1; this.label.x = px; this.label.y = py + 48; for (const bp of Object.values(this.bodyParts)) { bp.sprite.x = px + bp.layout.dx; bp.sprite.y = py + bp.layout.dy; bp.sprite.setOrigin(0.5, 0.5); bp.sprite.setRotation(0); bp.sprite.setScale(bp.layout.scale * fd, bp.layout.scale); } this.aimLine.clear(); this.attackGfx.clear(); return; }
+    const pointer = this.scene.input.activePointer, px = this.sprite.x, py = this.sprite.y;
+    let dx = 0, dy = 0;
+    if (this.keys.A.isDown || this.cursors.left.isDown) dx -= 1; if (this.keys.D.isDown || this.cursors.right.isDown) dx += 1;
+    if (this.keys.W.isDown || this.cursors.up.isDown) dy -= 1; if (this.keys.S.isDown || this.cursors.down.isDown) dy += 1;
+    if (dx !== 0 || dy !== 0) { const len = Math.sqrt(dx * dx + dy * dy); dx /= len; dy /= len; }
+    const body = this.sprite.body, cs = Math.hypot(body.velocity.x, body.velocity.y), ms = this.moveSpeed;
+    const isMoving = (dx !== 0 || dy !== 0);
+    if (cs < ms * 0.5) body.setVelocity(dx * ms, dy * ms); else { body.velocity.x *= 0.88; body.velocity.y *= 0.88; }
+    if (isMoving) this._walkPhase += this.scene.game.loop.delta / 1000 * 8; else this._walkPhase *= 0.85;
+    const walkSwing = Math.sin(this._walkPhase) * 0.5;
+    const now = this.scene.time.now;
+    for (const which of ['left', 'right']) { const arm = this.arms[which]; if (now < arm.attackActiveUntil) { const td = CONFIG.PLAYER.ATTACK_DURATION, el = td - (arm.attackActiveUntil - now), pr = Math.min(1, el / (td * 0.5)); if (pr < 0.5) this._armSwing[which] = pr * 2; else this._armSwing[which] = (1 - (pr - 0.5) * 2); } else this._armSwing[which] *= 0.8; }
+    const facingDir = this.facing.x < 0 ? 1 : -1;
+    this.label.x = px; this.label.y = py + 48;
+    for (const [key, bp] of Object.entries(this.bodyParts)) {
+      const { layout, sprite } = bp; sprite.x = px + layout.dx; sprite.y = py + layout.dy;
+      if (key === 'legLeft' || key === 'legRight') { sprite.setOrigin(0.5, 0); const sign = key === 'legLeft' ? 1 : -1; sprite.setRotation(sign * walkSwing); sprite.setScale(layout.scale * facingDir, layout.scale); }
+      else if (key === 'armLeft' || key === 'armRight') { sprite.setOrigin(0.5, 0); const swing = this._armSwing[key === 'armLeft' ? 'left' : 'right']; const ta = this.facing.angle - Math.PI / 2; sprite.setRotation(ta * swing); sprite.setScale(layout.scale * facingDir, layout.scale); }
+      else { sprite.setOrigin(0.5, 0.5); sprite.setRotation(0); sprite.setScale(layout.scale * facingDir, layout.scale); }
+    }
+    const aimDx = pointer.worldX - px, aimDy = pointer.worldY - py, aimLen = Math.sqrt(aimDx * aimDx + aimDy * aimDy);
+    if (aimLen > 0.1) { const nx = aimDx / aimLen, ny = aimDy / aimLen; this.facing = { x: nx, y: ny, angle: Math.atan2(ny, nx) }; this.aimLine.clear(); const yellow = hexToInt(CONFIG.COLORS.PLAYER_AIM); this.aimLine.lineStyle(3, yellow, 1); this.aimLine.lineBetween(px, py, px + nx * CONFIG.PLAYER.AIM_LINE_LENGTH, py + ny * CONFIG.PLAYER.AIM_LINE_LENGTH); this.aimLine.fillStyle(yellow, 1); this.aimLine.fillCircle(px + nx * CONFIG.PLAYER.AIM_LINE_LENGTH, py + ny * CONFIG.PLAYER.AIM_LINE_LENGTH, 5); }
+    if (this._flashTimer && this._flashTimer > 0) { this._flashTimer -= this.scene.game.loop.delta; if (this._flashTimer <= 0) { this._flashTimer = 0; this._refreshGraftIndicators(); } }
+    this._updateAttack();
+  }
+  _updateAttack() {
+    this.attackGfx.clear();
+    for (const which of ['left', 'right']) {
+      const arm = this.arms[which]; if (this.scene.time.now >= arm.attackActiveUntil) continue;
+      const tilt = (which === 'left' ? -1 : 1) * (CONFIG.PLAYER.ATTACK_ARC * 0.25);
+      const centerAngle = this.facing.angle + tilt, halfArc = CONFIG.PLAYER.ATTACK_ARC / 2;
+      const startAngle = centerAngle - halfArc, endAngle = centerAngle + halfArc;
+      const arcColor = hexToInt(CONFIG.COLORS.ATTACK), range = CONFIG.PLAYER.ATTACK_RANGE;
+      this.attackGfx.fillStyle(arcColor, 0.4); this.attackGfx.beginPath(); this.attackGfx.moveTo(this.sprite.x, this.sprite.y);
+      this.attackGfx.arc(this.sprite.x, this.sprite.y, range, startAngle, endAngle, false); this.attackGfx.closePath(); this.attackGfx.fillPath();
+      const enemies = this.scene.enemies; if (!enemies) continue;
+      for (const enemy of enemies) { if (!enemy.alive || arm.attackHitSet.has(enemy)) continue; const edx = enemy.x - this.sprite.x, edy = enemy.y - this.sprite.y, dist = Math.sqrt(edx * edx + edy * edy); if (dist > range + enemy.size / 2) continue; if (dist >= 1) { const ate = Math.atan2(edy, edx); let diff = ate - centerAngle; while (diff > Math.PI) diff -= Math.PI * 2; while (diff < -Math.PI) diff += Math.PI * 2; if (Math.abs(diff) > halfArc) continue; } const kbx = edx / Math.max(dist, 1), kby = edy / Math.max(dist, 1); const dmg = Math.round(CONFIG.PLAYER.ATTACK_DAMAGE * this.attackDamageMult); enemy.takeDamage(dmg, { x: kbx, y: kby }); arm.attackHitSet.add(enemy); }
+    }
+  }
+  destroy() {
+    this._destroyed = true;
+    if (this._keyQHandler) this.scene.input.keyboard.off('keydown-Q', this._keyQHandler);
+    if (this._keyEHandler) this.scene.input.keyboard.off('keydown-E', this._keyEHandler);
+    this.aimLine.destroy(); this.attackGfx.destroy(); this.label.destroy(); this.sprite.destroy();
+    for (const bp of Object.values(this.bodyParts || {})) { if (bp.sprite && bp.sprite.active) bp.sprite.destroy(); }
+  }
+}
