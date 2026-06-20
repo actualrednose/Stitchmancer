@@ -692,14 +692,13 @@ export default class EditorScene extends Phaser.Scene {
     if (this.infoTexts) this.infoTexts.forEach(t => t.setVisible(false));
     if (this.tilePaletteElements) this.tilePaletteElements.forEach(e => e.setVisible(false));
 
-    this.testFloor = this.add.rectangle(ROOM_W / 2, ROOM_H / 2, ROOM_W, ROOM_H, hexToInt(CONFIG.COLORS.FLOOR));
-    this.testFloor.setDepth(0);
+    // No testFloor needed — the tile layer already provides the floor visual.
     this.physics.world.setBounds(0, 0, ROOM_W, ROOM_H);
 
     this.testWalls = this.physics.add.staticGroup();
     const wt = CONFIG.ROOM.WALL_THICKNESS;
     const wallColor = hexToInt(CONFIG.COLORS.WALL);
-    const makeWall = (x, y, w, h) => { const r = this.add.rectangle(x, y, w, h, wallColor); this.physics.add.existing(r, true); this.testWalls.add(r); };
+    const makeWall = (x, y, w, h) => { const r = this.add.rectangle(x, y, w, h, wallColor, 0); this.physics.add.existing(r, true); this.testWalls.add(r); };
     makeWall(ROOM_W / 2, wt / 2, ROOM_W, wt);
     makeWall(ROOM_W / 2, ROOM_H - wt / 2, ROOM_W, wt);
     makeWall(wt / 2, ROOM_H / 2, wt, ROOM_H);
@@ -707,7 +706,7 @@ export default class EditorScene extends Phaser.Scene {
 
     for (const obj of this.objects) {
       if (obj.type === 'wall') {
-        const r = this.add.rectangle(obj.x + obj.w / 2, obj.y + obj.h / 2, obj.w, obj.h, wallColor);
+        const r = this.add.rectangle(obj.x + obj.w / 2, obj.y + obj.h / 2, obj.w, obj.h, wallColor, 0);
         this.physics.add.existing(r, true); this.testWalls.add(r);
       }
     }
@@ -722,6 +721,7 @@ export default class EditorScene extends Phaser.Scene {
           let enemy;
           if (obj.enemy === 'shade') enemy = new Shade(this, obj.x + (i * 20), obj.y);
           else enemy = new Crawler(this, obj.x + (i * 20), obj.y);
+          enemy.sprite.setDepth(3); // render above floor tiles (depth 1) but below player limbs (3-6)
           this.testEnemies.push(enemy);
           this.physics.add.collider(enemy.sprite, this.testWalls);
         }
@@ -739,7 +739,6 @@ export default class EditorScene extends Phaser.Scene {
     for (const e of this.testEnemies || []) e.destroy();
     this.testEnemies = [];
     if (this.testWalls) { this.testWalls.clear(true, true); this.testWalls = null; }
-    if (this.testFloor) { this.testFloor.destroy(); this.testFloor = null; }
     if (this.testText) { this.testText.destroy(); this.testText = null; }
 
     this.gridGfx.setVisible(true);
