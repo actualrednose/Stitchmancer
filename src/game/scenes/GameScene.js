@@ -13,6 +13,7 @@ import { rollBodyPart, rollEnemyDrop } from '../data/bodyParts.js';
 import { GraftManager, SLOT } from '../systems/GraftManager.js';
 import audio from '../AudioManager.js';
 import { spawnBurst } from '../ParticleBurst.js';
+import RoomTemplateLoader from '../systems/RoomTemplateLoader.js';
 
 export default class GameScene extends Phaser.Scene {
   constructor() { super('GameScene'); }
@@ -30,6 +31,12 @@ export default class GameScene extends Phaser.Scene {
   }
 
   create() {
+    // Load room templates (async, but we proceed — templates that load late
+    // will be available for subsequent rooms)
+    RoomTemplateLoader.loadAllTemplates();
+
+    // First floor is always Gaol
+    this.floorTheme = 'Gaol';
     this.floor = generateFloor(1); this.currentRoom = this.floor.start; this.currentRoom.visited = true;
     this.enemies = []; this.projectiles = []; this.pickups = []; this.boss = null; this.bossDefeated = false;
     this.paused = false; this.hitStopUntil = 0;
@@ -58,6 +65,15 @@ export default class GameScene extends Phaser.Scene {
     const wallColor = hexToInt(CONFIG.COLORS.WALL), floorColor = hexToInt(CONFIG.COLORS.FLOOR);
     this.enemies = []; this.projectiles = []; this.pickups = [];
     this.physics.world.setBounds(0, 0, RW, RH);
+
+    // Check for a room template for this floor theme + room type
+    const template = RoomTemplateLoader.getTemplate(this.floorTheme, room.type);
+    if (template) {
+      this._buildRoomFromTemplate(room, enteredFromDir, template);
+      return;
+    }
+
+    // Fallback: procedural room (existing logic)
     this.add.rectangle(RW / 2, RH / 2, RW, RH, floorColor);
     this.walls = this.physics.add.staticGroup();
     this._buildWallWithDoor('N', WT, DW, wallColor); this._buildWallWithDoor('S', WT, DW, wallColor);
@@ -79,6 +95,154 @@ export default class GameScene extends Phaser.Scene {
     if (room.droppedPickups && room.droppedPickups.length > 0) { for (const spec of room.droppedPickups) { if (spec.kind === 'potion') { this.pickups.push(new HealthPotion(this, spec.x, spec.y)); } else { this.pickups.push(new BodyPartPickup(this, spec.x, spec.y, spec.part)); } } }
     this._transitioning = false;
     this.events.emit('room-entered', { room, floor: this.floor }); this.events.emit('player-hp-changed', { hp: this.player.hp, max: this.player.maxHp });
+  }
+
+  /**
+   * Build a room from a hand-authored template JSON.
+   * Renders tiles, custom walls, and objects (spawners, items, boss, props, traps)
+   * as specified in the template. Border walls + doors are still generated
+   * procedurally based on the room's neighbors.
+   */
+  _buildRoomFromTemplate(room, enteredFromDir, template) {
+    const { WIDTH: RW, HEIGHT: RH, WALL_THICKNESS: WT, DOOR_WIDTH: DW } = CONFIG.ROOM;
+    const wallColor = hexToInt(CONFIG.COLORS.WALL), floorColor = hexToInt(CONFIG.COLORS.FLOOR);
+    this.enemies = []; this.projectiles = []; this.pickups = [];
+    this.physics.world.setBounds(0, 0, RW, RH);
+
+    // Floor background
+    this.add.rectangle(RW / 2, RH / 2, RW, RH, floorColor).setDepth(0);
+
+    // Render tiles from template
+    if (template.tiles) {
+      const ts = template.tileset || 'tileset_gaol_1';
+      if (this.textures.exists(ts)) {
+        for (const t of template.tiles) {
+          const srcCol = t.t % 8;  // TILESET_COLS = 8
+          const srcRow = Math.floor(t.t / 8);
+          const tileSize = 18;
+          const tileScale = 32 / 18;
+          const sprite = this.add.image(t.x + 16, t.y + 16, ts);
+          sprite.setCrop(srcCol * tileSize, srcRow * tileSize, tileSize, tileSize);
+          sprite.setOrigin(0, 0);
+          sprite.x = t.x - srcCol * tileSize * tileScale;
+          sprite.y = t.y - srcRow * tileSize * tileScale;
+          sprite.setScale(tileScale);
+          sprite.setDepth(t.layer === 'overlay' ? 5 : 1);
+        }
+      }
+    }
+
+    // Border walls (procedural, based on neighbors)
+    this.walls = this.physics.add.staticGroup();
+    this._buildWallWithDoor('N', WT, DW, wallColor);
+    this._buildWallWithDoor('S', WT, DW, wallColor);
+    this._buildWallWithDoor('E', WT, DW, wallColor);
+    this._buildWallWithDoor('W', WT, DW, wallColor);
+
+    // Custom walls from template
+    if (template.objects) {
+      for (const obj of template.objects) {
+        if (obj.type === 'wall') {
+          const rect = this.add.rectangle(obj.x + obj.w / 2, obj.y + obj.h / 2, obj.w, obj.h, wallColor, 0);
+          this.physics.add.existing(rect, true);
+          this.walls.add(rect);
+        }
+      }
+    }
+
+    // Player spawn
+    let px = RW / 2, py = RH / 2;
+    if (enteredFromDir) {
+      const opp = { N: 'S', S: 'N', E: 'W', W: 'E' }[enteredFromDir];
+      const sp = this._doorSpawnPosition(opp); px = sp.x; py = sp.y;
+    }
+    this.player = new Player(this, px, py);
+    this.physics.add.collider(this.player.sprite, this.walls);
+
+    // Apply persistent state
+    if (this.persistentHp != null) { this.player.hp = this.persistentHp; if (this.player.hp <= 0) this.player.hp = 1; }
+    if (this.persistentGrafts) {
+      for (const slot of Object.values(SLOT)) {
+        const part = this.persistentGrafts.getPart(slot);
+        if (part) this.player.grafts.equip(part);
+      }
+      this.player._applyStatMods(); this.player._refreshGraftIndicators(); this.player._emitGraftsChanged();
+    }
+    if (this.persistentGodMode) this.player.godMode = this.persistentGodMode;
+
+    this.cameras.main.setBounds(0, 0, RW, RH);
+    this.cameras.main.centerOn(RW / 2, RH / 2);
+
+    // Room label
+    const typeLabel = { START: { text: 'START', color: '#4ade80' }, ENEMY: { text: 'ROOM', color: '#52525b' }, EMPTY: { text: 'EMPTY ROOM', color: '#52525b' }, TREASURE: { text: 'TREASURE', color: '#facc15' }, BOSS: { text: 'BOSS ROOM', color: '#dc2626' } }[room.type] || { text: 'ROOM', color: '#52525b' };
+    this.add.text(RW / 2, 60, typeLabel.text, { fontFamily: 'Courier New, monospace', fontSize: '16px', color: typeLabel.color, fontStyle: 'bold' }).setOrigin(0.5);
+    this.add.text(RW / 2, RH - 30, `${this.floorTheme} — floor ${this.floor.floorIndex}  (${room.gx}, ${room.gy})`, { fontFamily: 'Courier New, monospace', fontSize: '12px', color: '#3f3f46' }).setOrigin(0.5);
+
+    this.locked = false;
+
+    // Spawn objects from template (spawners, items, boss)
+    if (template.objects && !room.cleared) {
+      for (const obj of template.objects) {
+        if (obj.type === 'spawner') {
+          for (let i = 0; i < (obj.count || 1); i++) {
+            let enemy;
+            if (obj.enemy === 'shade') enemy = new Shade(this, obj.x + (i * 20), obj.y);
+            else if (obj.enemy === 'shambler') enemy = new Shambler(this, obj.x + (i * 20), obj.y);
+            else enemy = new Crawler(this, obj.x + (i * 20), obj.y);
+            enemy.sprite.setDepth(3);
+            this.enemies.push(enemy);
+            this.physics.add.collider(enemy.sprite, this.walls);
+          }
+        } else if (obj.type === 'item') {
+          const potion = new HealthPotion(this, obj.x, obj.y);
+          potion.sprite.setDepth(3);
+          this.pickups.push(potion);
+        } else if (obj.type === 'boss') {
+          this.boss = new Boss(this, obj.x, obj.y);
+          this.boss.sprite.setDepth(3);
+          this.enemies.push(this.boss);
+          this.physics.add.collider(this.boss.sprite, this.walls);
+        }
+      }
+      // Lock the room if enemies spawned
+      if (this.enemies.length > 0 && (room.type === 'ENEMY' || room.type === 'BOSS')) {
+        this.locked = true;
+        this._renderLockedDoors();
+      }
+    }
+
+    // Set up enemy contact damage
+    for (const enemy of this.enemies) {
+      this.physics.add.overlap(this.player.sprite, enemy.sprite, () => {
+        if (!enemy.alive || this.player.dead) return;
+        const now = this.time.now;
+        if (now < this.player.invulnUntil) return;
+        const kdx = this.player.sprite.x - enemy.x, kdy = this.player.sprite.y - enemy.y;
+        const len = Math.max(Math.hypot(kdx, kdy), 1);
+        this.player.takeDamage(enemy.contactDamage, { x: kdx / len, y: kdy / len });
+        this.persistentHp = this.player.hp;
+        this.events.emit('player-hp-changed', { hp: this.player.hp, max: this.player.maxHp });
+        if (enemy.isBoss) {
+          this.shake(CONFIG.JUICE.SCREEN_SHAKE.BOSS_CHARGE.duration, CONFIG.JUICE.SCREEN_SHAKE.BOSS_CHARGE.intensity);
+          this.hitStop(CONFIG.JUICE.HIT_STOP.BOSS_CHARGE);
+        } else {
+          this.shake(CONFIG.JUICE.SCREEN_SHAKE.PLAYER_HIT.duration, CONFIG.JUICE.SCREEN_SHAKE.PLAYER_HIT.intensity);
+        }
+        audio.play('playerHurt');
+      });
+    }
+
+    // Restore dropped pickups
+    if (room.droppedPickups && room.droppedPickups.length > 0) {
+      for (const spec of room.droppedPickups) {
+        if (spec.kind === 'potion') this.pickups.push(new HealthPotion(this, spec.x, spec.y));
+        else this.pickups.push(new BodyPartPickup(this, spec.x, spec.y, spec.part));
+      }
+    }
+
+    this._transitioning = false;
+    this.events.emit('room-entered', { room, floor: this.floor });
+    this.events.emit('player-hp-changed', { hp: this.player.hp, max: this.player.maxHp });
   }
 
   _buildWallWithDoor(dir, thickness, doorWidth, color) {
