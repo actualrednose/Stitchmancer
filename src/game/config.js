@@ -21,6 +21,7 @@ export const CONFIG = {
   FIREBALL: { SIZE: 18, SPEED: 480, DAMAGE: 32, LIFETIME: 1400, COOLDOWN: 620, EXPLOSION_RADIUS: 4 },
   GRAFT: { PICKUP_RADIUS: 50, PICKUP_SIZE: 32 },
   FLOOR: { MIN_ROOMS: 5, MAX_ROOMS: 10, BOSS_ROOM_MIN_DISTANCE: 3, ROOM_TYPE_WEIGHTS: { ENEMY: 0.6, EMPTY: 0.2, TREASURE: 0.2 } },
+  FLOOR_THEMES: ['Gaol'],  // will grow: 'Gaol', 'Catacombs', 'Forge', etc.
   POTION: { SIZE: 28, HEAL_AMOUNT: 40, PICKUP_RADIUS: 50 },
   JUICE: {
     SCREEN_SHAKE: { PLAYER_HIT: { duration: 200, intensity: 8 }, BOSS_CHARGE: { duration: 250, intensity: 6 }, BOSS_DEATH: { duration: 800, intensity: 30 }, PLAYER_DEATH: { duration: 700, intensity: 25 }, MELEE_HIT: { duration: 80, intensity: 3 } },

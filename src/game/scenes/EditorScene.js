@@ -1,37 +1,42 @@
 /**
- * EditorScene — visual room layout editor.
+ * EditorScene — visual room layout editor with tileset support.
  *
- * Grid-based editor (32px grid). Objects snap to grid cells.
- * Left-click places; right-click deletes. No duplicate placement.
- *
- * Object types: wall, spawner, item, boss, prop, trap
- * Room types: STARTER, ENEMY, EMPTY, TREASURE, BOSS
+ * Features:
+ *   - Grid-based placement (32px grid, 16px tiles scaled 2x)
+ *   - Object types: wall, spawner, item, boss, prop, trap
+ *   - Tile painting: select a tile from the tileset palette and paint it
+ *   - Floor theme selection (Gaol, etc.)
+ *   - Room type selection (STARTER, ENEMY, EMPTY, TREASURE, BOSS)
+ *   - Left-click drag to place, right-click drag to delete
+ *   - Test play mode (V)
+ *   - JSON export (X) with tiles + objects + floorTheme
+ *   - Confirmation prompts for clear (C) and menu (ESC)
  *
  * Controls:
- *   Left-click   : place selected object
- *   Right-click  : delete object under cursor
- *   1-6          : select object type
- *   Q/E          : cycle spawner enemy type
- *   [ ]          : decrease/increase spawner count
- *   T            : cycle room type
- *   C            : clear all (with confirmation)
- *   X            : export (download JSON)
- *   V            : test play the room
- *   ESC          : back to menu (with confirmation)
- *
- * Edge cells are reserved for walls/doors — no placement allowed there.
+ *   1-6   : select object type
+ *   7     : toggle tile paint mode
+ *   Q/E   : cycle spawner enemy / cycle selected tile
+ *   [ ]   : spawner count / (in tile mode) prev/next tile
+ *   T     : cycle room type
+ *   F     : cycle floor theme
+ *   C     : clear all (confirm)
+ *   X     : export JSON
+ *   V     : test play
+ *   ESC   : menu (confirm) / exit test / cancel confirm
  */
 
 import Phaser from '../phaserg.js';
 import { CONFIG, hexToInt } from '../config.js';
-import audio from '../AudioManager.js';
-import Player from '../Player.js';
 import Crawler from '../Crawler.js';
 import Shade from '../Shade.js';
+import Player from '../Player.js';
 
 const GRID = 32, ROOM_W = 1280, ROOM_H = 720;
-const COLS = ROOM_W / GRID; // 40
-const ROWS = ROOM_H / GRID; // 22.5 → use 22
+const TILE_SIZE = 16;       // source tile size in tileset PNG
+const TILE_SCALE = 2;       // 16 * 2 = 32 = GRID
+const TILESET_COLS = 8;     // tiles per row in the tileset
+const TILESET_ROWS = 8;     // tiles per col
+const MAX_TILE_ID = TILESET_COLS * TILESET_ROWS - 1; // 63
 
 const PALETTE = [
   { key: 'wall',    label: '1: Wall',    color: '#3f3f46', desc: 'Collidable barrier' },
@@ -43,23 +48,44 @@ const PALETTE = [
 ];
 
 const ROOM_TYPES = ['STARTER', 'ENEMY', 'EMPTY', 'TREASURE', 'BOSS'];
+const FLOOR_THEMES = CONFIG.FLOOR_THEMES;
 
 export default class EditorScene extends Phaser.Scene {
   constructor() { super('EditorScene'); }
 
+  preload() {
+    // Load the tileset. The user replaces /public/tilesets/template.png
+    // with their actual tileset (same dimensions: 128×128, 8×8 grid of 16px tiles).
+    const bp = (typeof window !== 'undefined' && window.location.origin) ? window.location.origin : '';
+    this.load.image('tileset', `${bp}/tilesets/template.png`);
+    // Also load player sprites for test mode
+    this.load.image('player-torso', `${bp}/sprites/player/default-torso.png`);
+    this.load.image('player-head', `${bp}/sprites/player/default-head.png`);
+    this.load.image('player-arm', `${bp}/sprites/player/default-arm.png`);
+    this.load.image('player-leg', `${bp}/sprites/player/default-leg.png`);
+  }
+
   create() {
     this.cameras.main.setBackgroundColor('#0a0a0c');
     this.objects = [];
+    this.tiles = {};          // { "x,y": tileId } — sparse map of painted tiles
     this.selectedType = 'wall';
-    this.roomTypeIndex = 1; // ENEMY
+    this.tileMode = false;    // false = object mode, true = tile paint mode
+    this.selectedTile = 0;    // currently selected tile ID
+    this.roomTypeIndex = 1;   // ENEMY
+    this.floorThemeIndex = 0; // Gaol
     this.spawnerEnemy = 'crawler';
     this.spawnerCount = 2;
-    this.confirmAction = null; // null | 'clear' | 'menu'
+    this.confirmAction = null;
     this.testing = false;
+    this._isDragging = false;
+    this._isRightDrag = false;
+    this._lastDragCell = null;
 
     this._drawGrid();
     this._drawPalette();
     this._drawInfoBar();
+    this._drawTilePalette();
     this._setupInput();
   }
 
@@ -70,21 +96,17 @@ export default class EditorScene extends Phaser.Scene {
     g.lineStyle(1, 0x1a1a20, 1);
     for (let x = 0; x <= ROOM_W; x += GRID) g.lineBetween(x, 0, x, ROOM_H);
     for (let y = 0; y <= ROOM_H; y += GRID) g.lineBetween(0, y, ROOM_W, y);
-    // Highlight edge cells (no-placement zones) in dark red
     g.fillStyle(0x2a1111, 0.3);
-    // Top + bottom rows
     g.fillRect(0, 0, ROOM_W, GRID);
     g.fillRect(0, ROOM_H - GRID, ROOM_W, GRID);
-    // Left + right columns
     g.fillRect(0, 0, GRID, ROOM_H);
     g.fillRect(ROOM_W - GRID, 0, GRID, ROOM_H);
-    // Border
     g.lineStyle(3, 0x3f3f46, 1);
     g.strokeRect(0, 0, ROOM_W, ROOM_H);
     this.gridGfx = g;
   }
 
-  // --- Palette ---
+  // --- Object palette (bottom bar) ---
 
   _drawPalette() {
     const barY = ROOM_H - 50;
@@ -93,7 +115,7 @@ export default class EditorScene extends Phaser.Scene {
     let x = 20;
     const elems = [];
     for (const item of PALETTE) {
-      const isSel = item.key === this.selectedType;
+      const isSel = !this.tileMode && item.key === this.selectedType;
       const c = hexToInt(item.color);
       const sw = this.add.rectangle(x + 12, barY + 25, 20, 20, c);
       sw.setStrokeStyle(2, isSel ? 0xffffff : 0x0a0a0c);
@@ -104,12 +126,104 @@ export default class EditorScene extends Phaser.Scene {
       }).setDepth(101); elems.push(t);
       x += 130;
     }
+    // Tile mode button
+    const tileSel = this.tileMode;
+    const tileSw = this.add.rectangle(x + 12, barY + 25, 20, 20, 0x6366f1);
+    tileSw.setStrokeStyle(2, tileSel ? 0xffffff : 0x0a0a0c);
+    tileSw.setDepth(101); elems.push(tileSw);
+    const tileT = this.add.text(x + 30, barY + 18, '7: Tiles', {
+      fontFamily: 'Courier New, monospace', fontSize: '14px',
+      color: tileSel ? '#ffffff' : '#71717a', fontStyle: tileSel ? 'bold' : 'normal',
+    }).setDepth(101); elems.push(tileT);
     this.paletteElements = elems;
   }
 
   _redrawPalette() {
     if (this.paletteElements) this.paletteElements.forEach(e => e.destroy());
     this._drawPalette();
+  }
+
+  // --- Tile palette (right side panel) ---
+
+  _drawTilePalette() {
+    // Destroy old elements
+    if (this.tilePaletteElements) {
+      this.tilePaletteElements.forEach(e => e.destroy());
+    }
+    this.tilePaletteElements = [];
+
+    if (!this.tileMode) return;
+
+    // Panel background on the right side
+    const panelW = 160;
+    const panelX = ROOM_W - panelW;
+    const bg = this.add.rectangle(panelX + panelW / 2, ROOM_H / 2, panelW, ROOM_H, 0x000000, 0.85);
+    bg.setDepth(90);
+    this.tilePaletteElements.push(bg);
+
+    // Title
+    const title = this.add.text(panelX + 10, 60, 'TILESET', {
+      fontFamily: 'Courier New, monospace', fontSize: '12px', color: '#a78bfa', fontStyle: 'bold',
+    }).setDepth(91);
+    this.tilePaletteElements.push(title);
+
+    // Draw all 64 tiles in an 4-column grid
+    const tilesPerRow = 4;
+    const tileDisplaySize = 28;
+    const tileGap = 4;
+    const startX = panelX + 15;
+    const startY = 85;
+
+    for (let i = 0; i <= MAX_TILE_ID; i++) {
+      const col = i % tilesPerRow;
+      const row = Math.floor(i / tilesPerRow);
+      const tx = startX + col * (tileDisplaySize + tileGap);
+      const ty = startY + row * (tileDisplaySize + tileGap);
+
+      // Extract tile from tileset texture
+      const srcCol = i % TILESET_COLS;
+      const srcRow = Math.floor(i / TILESET_COLS);
+      const sprite = this.add.image(tx + tileDisplaySize / 2, ty + tileDisplaySize / 2, 'tileset');
+      sprite.setOrigin(0, 0);
+      sprite.setCrop(srcCol * TILE_SIZE, srcRow * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+      // Position the crop correctly: move sprite so the cropped tile is centered
+      sprite.x = tx - srcCol * TILE_SIZE * (tileDisplaySize / TILE_SIZE);
+      sprite.y = ty - srcRow * TILE_SIZE * (tileDisplaySize / TILE_SIZE);
+      sprite.setScale(tileDisplaySize / TILE_SIZE);
+      sprite.setDepth(91);
+
+      // Highlight selected tile
+      if (i === this.selectedTile) {
+        const hl = this.add.rectangle(tx + tileDisplaySize / 2, ty + tileDisplaySize / 2, tileDisplaySize + 4, tileDisplaySize + 4, 0xffffff, 0);
+        hl.setStrokeStyle(2, 0xfacc15, 1);
+        hl.setDepth(92);
+        this.tilePaletteElements.push(hl);
+      }
+
+      // Make clickable
+      const hit = this.add.zone(tx + tileDisplaySize / 2, ty + tileDisplaySize / 2, tileDisplaySize, tileDisplaySize);
+      hit.setInteractive({ useHandCursor: true });
+      hit.setDepth(93);
+      hit.on('pointerdown', () => {
+        this.selectedTile = i;
+        this._drawTilePalette();
+        this._updateInfoBar();
+      });
+      this.tilePaletteElements.push(sprite);
+      this.tilePaletteElements.push(hit);
+    }
+
+    // Tile ID label
+    const idLabel = this.add.text(panelX + 10, ROOM_H - 120, `Tile: ${this.selectedTile}`, {
+      fontFamily: 'Courier New, monospace', fontSize: '12px', color: '#a1a1aa',
+    }).setDepth(91);
+    this.tilePaletteElements.push(idLabel);
+
+    // Nav hint
+    const navHint = this.add.text(panelX + 10, ROOM_H - 100, '[Q/E] cycle tile', {
+      fontFamily: 'Courier New, monospace', fontSize: '10px', color: '#52525b',
+    }).setDepth(91);
+    this.tilePaletteElements.push(navHint);
   }
 
   // --- Info bar ---
@@ -126,7 +240,7 @@ export default class EditorScene extends Phaser.Scene {
 
     if (this.confirmAction) {
       const msg = this.confirmAction === 'clear'
-        ? 'Clear ALL objects?  [Y] yes  [N] no'
+        ? 'Clear ALL objects + tiles?  [Y] yes  [N] no'
         : 'Return to menu? Unsaved changes will be lost.  [Y] yes  [N] no';
       this.infoTexts = [this.add.text(20, 12, msg, {
         fontFamily: 'Courier New, monospace', fontSize: '14px', color: '#facc15', fontStyle: 'bold',
@@ -135,14 +249,18 @@ export default class EditorScene extends Phaser.Scene {
     }
 
     const rt = ROOM_TYPES[this.roomTypeIndex];
-    const lines = [`Room Type: ${rt}  [T to cycle]`];
-    if (this.selectedType === 'spawner') {
+    const ft = FLOOR_THEMES[this.floorThemeIndex];
+    const lines = [`Floor: ${ft} [F]  |  Room Type: ${rt} [T]`];
+
+    if (this.tileMode) {
+      lines.push(`Tile mode: tile #${this.selectedTile}  [Q/E cycle, 7 to exit tile mode]`);
+    } else if (this.selectedType === 'spawner') {
       lines.push(`Spawner: ${this.spawnerEnemy} x${this.spawnerCount}  [Q/E cycle enemy, [/] count]`);
     } else {
       const item = PALETTE.find(p => p.key === this.selectedType);
       lines.push(`Selected: ${item?.label || '?'} - ${item?.desc || ''}`);
     }
-    lines.push('L-click: place  R-click: delete  C: clear  X: export  V: test  ESC: menu');
+    lines.push('L-click: place  R-click: delete  C: clear  X: export  V: test  7: tiles  ESC: menu');
     this.infoTexts = lines.map((line, i) =>
       this.add.text(20, 8 + i * 14, line, {
         fontFamily: 'Courier New, monospace', fontSize: '12px', color: '#a1a1aa',
@@ -153,26 +271,26 @@ export default class EditorScene extends Phaser.Scene {
   // --- Input ---
 
   _setupInput() {
-    this._isDragging = false;
-    this._lastDragCell = null;
-
     this.input.on('pointerdown', (pointer) => {
       if (this.confirmAction || this.testing) return;
+      // Ignore clicks on the tile palette area (right side when in tile mode)
+      if (this.tileMode && pointer.worldX > ROOM_W - 170) return;
       if (pointer.rightButtonDown()) {
         this._deleteAt(pointer.worldX, pointer.worldY);
         this._isDragging = true;
         this._isRightDrag = true;
-        this._lastDragCell = `${this._snap(pointer.worldX)},${this._snap(pointer.worldY)}`;
       } else {
         this._placeAt(pointer.worldX, pointer.worldY);
         this._isDragging = true;
         this._isRightDrag = false;
-        this._lastDragCell = `${this._snap(pointer.worldX)},${this._snap(pointer.worldY)}`;
       }
+      this._lastDragCell = `${this._snap(pointer.worldX)},${this._snap(pointer.worldY)}`;
     });
+
     this.input.on('pointermove', (pointer) => {
       if (!this._isDragging || this.confirmAction || this.testing) return;
       if (!pointer.isDown) { this._isDragging = false; return; }
+      if (this.tileMode && pointer.worldX > ROOM_W - 170) return;
       const cellKey = `${this._snap(pointer.worldX)},${this._snap(pointer.worldY)}`;
       if (cellKey !== this._lastDragCell) {
         if (this._isRightDrag) this._deleteAt(pointer.worldX, pointer.worldY);
@@ -180,114 +298,115 @@ export default class EditorScene extends Phaser.Scene {
         this._lastDragCell = cellKey;
       }
     });
-    this.input.on('pointerup', () => { this._isDragging = false; this._isRightDrag = false; this._lastDragCell = null; });
+
+    this.input.on('pointerup', () => {
+      this._isDragging = false; this._isRightDrag = false; this._lastDragCell = null;
+    });
+
     this.input.mouse.disableContextMenu();
 
-    // Number keys 1-6: select object type. Also handle Y/N for confirmations.
+    // Keyboard
     this.input.keyboard.on('keydown', (event) => {
       if (this.confirmAction) {
         if (event.key === 'y' || event.key === 'Y') {
           if (this.confirmAction === 'clear') this._doClear();
           else if (this.confirmAction === 'menu') this.scene.start('MenuScene');
-          this.confirmAction = null;
-          this._updateInfoBar();
+          this.confirmAction = null; this._updateInfoBar();
         } else if (event.key === 'n' || event.key === 'N') {
-          this.confirmAction = null;
-          this._updateInfoBar();
+          this.confirmAction = null; this._updateInfoBar();
         }
         return;
       }
       const num = parseInt(event.key, 10);
       if (num >= 1 && num <= PALETTE.length) {
+        this.tileMode = false;
         this.selectedType = PALETTE[num - 1].key;
-        this._redrawPalette();
-        this._updateInfoBar();
+        this._redrawPalette(); this._drawTilePalette(); this._updateInfoBar();
+      } else if (num === 7) {
+        this.tileMode = !this.tileMode;
+        this._redrawPalette(); this._drawTilePalette(); this._updateInfoBar();
       }
     });
 
     this.input.keyboard.on('keydown-T', () => {
-      if (this.confirmAction) return;
+      if (this.confirmAction || this.testing) return;
       this.roomTypeIndex = (this.roomTypeIndex + 1) % ROOM_TYPES.length;
       this._updateInfoBar();
     });
+    this.input.keyboard.on('keydown-F', () => {
+      if (this.confirmAction || this.testing) return;
+      this.floorThemeIndex = (this.floorThemeIndex + 1) % FLOOR_THEMES.length;
+      this._updateInfoBar();
+    });
     this.input.keyboard.on('keydown-Q', () => {
-      if (this.confirmAction) return;
-      if (this.selectedType === 'spawner') { this.spawnerEnemy = this.spawnerEnemy === 'crawler' ? 'shade' : 'crawler'; this._updateInfoBar(); }
+      if (this.confirmAction || this.testing) return;
+      if (this.tileMode) {
+        this.selectedTile = (this.selectedTile - 1 + MAX_TILE_ID + 1) % (MAX_TILE_ID + 1);
+        this._drawTilePalette(); this._updateInfoBar();
+      } else if (this.selectedType === 'spawner') {
+        this.spawnerEnemy = this.spawnerEnemy === 'crawler' ? 'shade' : 'crawler';
+        this._updateInfoBar();
+      }
     });
     this.input.keyboard.on('keydown-E', () => {
-      if (this.confirmAction) return;
-      if (this.selectedType === 'spawner') { this.spawnerEnemy = this.spawnerEnemy === 'crawler' ? 'shade' : 'crawler'; this._updateInfoBar(); }
+      if (this.confirmAction || this.testing) return;
+      if (this.tileMode) {
+        this.selectedTile = (this.selectedTile + 1) % (MAX_TILE_ID + 1);
+        this._drawTilePalette(); this._updateInfoBar();
+      } else if (this.selectedType === 'spawner') {
+        this.spawnerEnemy = this.spawnerEnemy === 'crawler' ? 'shade' : 'crawler';
+        this._updateInfoBar();
+      }
     });
     this.input.keyboard.on('keydown-OPEN_BRACKET', () => {
-      if (this.confirmAction) return;
-      if (this.selectedType === 'spawner') { this.spawnerCount = Math.max(1, this.spawnerCount - 1); this._updateInfoBar(); }
+      if (this.confirmAction || this.testing) return;
+      if (this.tileMode) { this.selectedTile = Math.max(0, this.selectedTile - 1); this._drawTilePalette(); this._updateInfoBar(); }
+      else if (this.selectedType === 'spawner') { this.spawnerCount = Math.max(1, this.spawnerCount - 1); this._updateInfoBar(); }
     });
     this.input.keyboard.on('keydown-CLOSED_BRACKET', () => {
-      if (this.confirmAction) return;
-      if (this.selectedType === 'spawner') { this.spawnerCount = Math.min(10, this.spawnerCount + 1); this._updateInfoBar(); }
+      if (this.confirmAction || this.testing) return;
+      if (this.tileMode) { this.selectedTile = Math.min(MAX_TILE_ID, this.selectedTile + 1); this._drawTilePalette(); this._updateInfoBar(); }
+      else if (this.selectedType === 'spawner') { this.spawnerCount = Math.min(10, this.spawnerCount + 1); this._updateInfoBar(); }
     });
     this.input.keyboard.on('keydown-C', () => {
       if (this.confirmAction || this.testing) return;
-      if (this.objects.length === 0) return;
-      this.confirmAction = 'clear';
-      this._updateInfoBar();
+      if (this.objects.length === 0 && Object.keys(this.tiles).length === 0) return;
+      this.confirmAction = 'clear'; this._updateInfoBar();
     });
-    this.input.keyboard.on('keydown-X', () => {
-      if (this.confirmAction || this.testing) return;
-      this._export();
-    });
-    this.input.keyboard.on('keydown-V', () => {
-      if (this.confirmAction || this.testing) return;
-      this._startTest();
-    });
+    this.input.keyboard.on('keydown-X', () => { if (!this.confirmAction && !this.testing) this._export(); });
+    this.input.keyboard.on('keydown-V', () => { if (!this.confirmAction && !this.testing) this._startTest(); });
     this.input.keyboard.on('keydown-ESC', () => {
-      if (this.confirmAction) {
-        this.confirmAction = null;
-        this._updateInfoBar();
-        return;
-      }
-      if (this.testing) {
-        this._stopTest();
-        return;
-      }
-      this.confirmAction = 'menu';
-      this._updateInfoBar();
+      if (this.confirmAction) { this.confirmAction = null; this._updateInfoBar(); return; }
+      if (this.testing) { this._stopTest(); return; }
+      this.confirmAction = 'menu'; this._updateInfoBar();
     });
   }
 
   // --- Placement ---
 
-  /**
-   * Snap to grid using floor (not round) so clicking anywhere in a cell
-   * always snaps to that cell's top-left corner — not the adjacent one.
-   */
-  _snap(v) {
-    return Math.floor(v / GRID) * GRID;
-  }
-
-  /** Check if a grid cell is on the room edge (reserved for walls/doors). */
-  _isEdgeCell(sx, sy) {
-    return sx < GRID || sx >= ROOM_W - GRID || sy < GRID || sy >= ROOM_H - GRID;
-  }
+  _snap(v) { return Math.floor(v / GRID) * GRID; }
+  _isEdgeCell(sx, sy) { return sx < GRID || sx >= ROOM_W - GRID || sy < GRID || sy >= ROOM_H - GRID; }
 
   _placeAt(x, y) {
     if (y > ROOM_H - 60 || y < 45) return;
     const sx = this._snap(x), sy = this._snap(y);
     if (sx < 0 || sx >= ROOM_W || sy < 0 || sy >= ROOM_H) return;
-
-    // Don't allow placement on edge cells (reserved for walls/doors)
     if (this._isEdgeCell(sx, sy)) return;
 
-    // Check for duplicate — don't place if something is already at this position
+    if (this.tileMode) {
+      // Paint tile
+      this.tiles[`${sx},${sy}`] = this.selectedTile;
+      this._redrawTiles();
+      return;
+    }
+
+    // Object placement — no duplicates
     const existing = this.objects.findIndex(o => o.x === sx && o.y === sy);
     if (existing >= 0) return;
-
-    // Boss: only one per room
     if (this.selectedType === 'boss') {
       this.objects = this.objects.filter(o => o.type !== 'boss');
       this._redrawObjects();
     }
-
     const obj = { type: this.selectedType, x: sx, y: sy };
     if (this.selectedType === 'spawner') { obj.enemy = this.spawnerEnemy; obj.count = this.spawnerCount; }
     if (['wall', 'trap', 'prop'].includes(this.selectedType)) { obj.w = GRID; obj.h = GRID; }
@@ -297,23 +416,44 @@ export default class EditorScene extends Phaser.Scene {
 
   _deleteAt(x, y) {
     const sx = this._snap(x), sy = this._snap(y);
+    const cellKey = `${sx},${sy}`;
+
+    // Delete tile if present
+    if (this.tiles[cellKey] !== undefined) {
+      delete this.tiles[cellKey];
+      this._redrawTiles();
+    }
+
+    // Delete object if present
     const idx = this.objects.findIndex(o => {
       if (o.type === 'wall' || o.type === 'trap' || o.type === 'prop')
         return sx >= o.x && sx < o.x + o.w && sy >= o.y && sy < o.y + o.h;
       return o.x === sx && o.y === sy;
     });
-    if (idx >= 0) {
-      this.objects.splice(idx, 1);
-      this._redrawObjects();
-    }
+    if (idx >= 0) { this.objects.splice(idx, 1); this._redrawObjects(); }
   }
 
-  _doClear() {
-    this.objects = [];
-    this._redrawObjects();
-  }
+  _doClear() { this.objects = []; this.tiles = {}; this._redrawObjects(); this._redrawTiles(); }
 
   // --- Rendering ---
+
+  _redrawTiles() {
+    if (this.tileLayer) this.tileLayer.destroy(true);
+    this.tileLayer = this.add.container(0, 0);
+    this.tileLayer.setDepth(1);
+    for (const [key, tileId] of Object.entries(this.tiles)) {
+      const [x, y] = key.split(',').map(Number);
+      const srcCol = tileId % TILESET_COLS;
+      const srcRow = Math.floor(tileId / TILESET_COLS);
+      const sprite = this.add.image(x + GRID / 2, y + GRID / 2, 'tileset');
+      sprite.setCrop(srcCol * TILE_SIZE, srcRow * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+      sprite.setOrigin(0, 0);
+      sprite.x = x - srcCol * TILE_SIZE * TILE_SCALE;
+      sprite.y = y - srcRow * TILE_SIZE * TILE_SCALE;
+      sprite.setScale(TILE_SCALE);
+      this.tileLayer.add(sprite);
+    }
+  }
 
   _redrawObjects() {
     if (this.objectGfx) this.objectGfx.destroy();
@@ -348,10 +488,19 @@ export default class EditorScene extends Phaser.Scene {
 
   _export() {
     const rt = ROOM_TYPES[this.roomTypeIndex];
+    const ft = FLOOR_THEMES[this.floorThemeIndex];
+    // Convert tiles map to array
+    const tileArray = [];
+    for (const [key, tileId] of Object.entries(this.tiles)) {
+      const [x, y] = key.split(',').map(Number);
+      tileArray.push({ x, y, t: tileId });
+    }
     const template = {
-      id: `${rt.toLowerCase()}_${Date.now()}`,
+      id: `${ft.toLowerCase()}_${rt.toLowerCase()}_${Date.now()}`,
+      floorTheme: ft,
       type: rt,
       size: { w: ROOM_W, h: ROOM_H },
+      tiles: tileArray,
       objects: this.objects.map(o => ({ ...o })),
     };
     const json = JSON.stringify(template, null, 2);
@@ -371,49 +520,35 @@ export default class EditorScene extends Phaser.Scene {
 
   _startTest() {
     this.testing = true;
-    // Hide editor UI
     this.gridGfx.setVisible(false);
     if (this.objectGfx) this.objectGfx.setVisible(false);
     if (this.paletteElements) this.paletteElements.forEach(e => e.setVisible(false));
     if (this.infoTexts) this.infoTexts.forEach(t => t.setVisible(false));
+    if (this.tilePaletteElements) this.tilePaletteElements.forEach(e => e.setVisible(false));
 
-    // Draw floor
     this.testFloor = this.add.rectangle(ROOM_W / 2, ROOM_H / 2, ROOM_W, ROOM_H, hexToInt(CONFIG.COLORS.FLOOR));
     this.testFloor.setDepth(0);
-
-    // Set up physics world
     this.physics.world.setBounds(0, 0, ROOM_W, ROOM_H);
 
-    // Build border walls
     this.testWalls = this.physics.add.staticGroup();
     const wt = CONFIG.ROOM.WALL_THICKNESS;
     const wallColor = hexToInt(CONFIG.COLORS.WALL);
-    const makeWall = (x, y, w, h) => {
-      const r = this.add.rectangle(x, y, w, h, wallColor);
-      this.physics.add.existing(r, true);
-      this.testWalls.add(r);
-    };
+    const makeWall = (x, y, w, h) => { const r = this.add.rectangle(x, y, w, h, wallColor); this.physics.add.existing(r, true); this.testWalls.add(r); };
     makeWall(ROOM_W / 2, wt / 2, ROOM_W, wt);
     makeWall(ROOM_W / 2, ROOM_H - wt / 2, ROOM_W, wt);
     makeWall(wt / 2, ROOM_H / 2, wt, ROOM_H);
     makeWall(ROOM_W - wt / 2, ROOM_H / 2, wt, ROOM_H);
 
-    // Place custom walls from the template
-    this.testCustomWalls = [];
     for (const obj of this.objects) {
       if (obj.type === 'wall') {
         const r = this.add.rectangle(obj.x + obj.w / 2, obj.y + obj.h / 2, obj.w, obj.h, wallColor);
-        this.physics.add.existing(r, true);
-        this.testWalls.add(r);
-        this.testCustomWalls.push(r);
+        this.physics.add.existing(r, true); this.testWalls.add(r);
       }
     }
 
-    // Spawn player at center
     this.testPlayer = new Player(this, ROOM_W / 2, ROOM_H / 2);
     this.physics.add.collider(this.testPlayer.sprite, this.testWalls);
 
-    // Spawn enemies from spawners
     this.testEnemies = [];
     for (const obj of this.objects) {
       if (obj.type === 'spawner') {
@@ -427,7 +562,6 @@ export default class EditorScene extends Phaser.Scene {
       }
     }
 
-    // Test mode text
     this.testText = this.add.text(ROOM_W / 2, 30, 'TEST MODE — [ESC] to exit', {
       fontFamily: 'Courier New, monospace', fontSize: '16px', color: '#facc15', fontStyle: 'bold',
     }).setOrigin(0.5).setDepth(100);
@@ -435,20 +569,18 @@ export default class EditorScene extends Phaser.Scene {
 
   _stopTest() {
     this.testing = false;
-    // Destroy test objects
     if (this.testPlayer) { this.testPlayer.destroy(); this.testPlayer = null; }
     for (const e of this.testEnemies || []) e.destroy();
     this.testEnemies = [];
     if (this.testWalls) { this.testWalls.clear(true, true); this.testWalls = null; }
     if (this.testFloor) { this.testFloor.destroy(); this.testFloor = null; }
     if (this.testText) { this.testText.destroy(); this.testText = null; }
-    this.testCustomWalls = [];
 
-    // Restore editor UI
     this.gridGfx.setVisible(true);
     if (this.objectGfx) this.objectGfx.setVisible(true);
     if (this.paletteElements) this.paletteElements.forEach(e => e.setVisible(true));
     if (this.infoTexts) this.infoTexts.forEach(t => t.setVisible(true));
+    if (this.tilePaletteElements) this.tilePaletteElements.forEach(e => e.setVisible(true));
     this._updateInfoBar();
   }
 
@@ -456,9 +588,7 @@ export default class EditorScene extends Phaser.Scene {
     if (this.testing && this.testPlayer) {
       this.testPlayer.update();
       const time = this.time.now;
-      for (const enemy of this.testEnemies) {
-        enemy.update(this.testPlayer, time);
-      }
+      for (const enemy of this.testEnemies) enemy.update(this.testPlayer, time);
     }
   }
 }
