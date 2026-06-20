@@ -117,30 +117,59 @@ export default class GameScene extends Phaser.Scene {
     this.enemies = []; this.projectiles = []; this.pickups = [];
     this.physics.world.setBounds(0, 0, RW, RH);
 
-    // Floor background
-    this.add.rectangle(RW / 2, RH / 2, RW, RH, floorColor).setDepth(0);
+    const ts = template.tileset || 'tileset_gaol_1';
+    const tileSize = 18;
+    const tileScale = 32 / 18;
+    const TILESET_COLS = 8;
+    const GRID = 32;
+    const DEFAULT_FLOOR_TILE = 16; // tile 17 (0-indexed)
 
-    // Render tiles from template
-    if (template.tiles) {
-      const ts = template.tileset || 'tileset_gaol_1';
-      if (this.textures.exists(ts)) {
-        for (const t of template.tiles) {
-          const srcCol = t.t % 8;  // TILESET_COLS = 8
-          const srcRow = Math.floor(t.t / 8);
-          const tileSize = 18;
-          const tileScale = 32 / 18;
-          const sprite = this.add.image(t.x + 16, t.y + 16, ts);
-          sprite.setCrop(srcCol * tileSize, srcRow * tileSize, tileSize, tileSize);
-          sprite.setOrigin(0, 0);
-          sprite.x = t.x - srcCol * tileSize * tileScale;
-          sprite.y = t.y - srcRow * tileSize * tileScale;
-          sprite.setScale(tileScale);
-          sprite.setDepth(t.layer === 'overlay' ? 5 : 1);
-        }
+    // Helper to render a tile from the tileset
+    const renderTile = (x, y, tileId, depth) => {
+      if (!this.textures.exists(ts)) return;
+      const srcCol = tileId % TILESET_COLS;
+      const srcRow = Math.floor(tileId / TILESET_COLS);
+      const sprite = this.add.image(x + GRID / 2, y + GRID / 2, ts);
+      sprite.setCrop(srcCol * tileSize, srcRow * tileSize, tileSize, tileSize);
+      sprite.setOrigin(0, 0);
+      sprite.x = x - srcCol * tileSize * tileScale;
+      sprite.y = y - srcRow * tileSize * tileScale;
+      sprite.setScale(tileScale);
+      sprite.setDepth(depth);
+    };
+
+    // 1. Auto-render default floor tile on all non-edge cells
+    const cols = Math.floor(RW / GRID);
+    const rows = Math.floor(RH / GRID);
+    for (let gy = 1; gy < rows - 1; gy++) {
+      for (let gx = 1; gx < cols - 1; gx++) {
+        renderTile(gx * GRID, gy * GRID, DEFAULT_FLOOR_TILE, 1);
       }
     }
 
-    // Border walls (procedural, based on neighbors)
+    // 2. Auto-render edge wall tiles (same layout as editor)
+    // Corners: TL=0, TR=1, BL=8, BR=9; left=2, top=3, bottom=10, right=11
+    renderTile(0, 0, 0, 0.5);                        // top-left
+    renderTile((cols - 1) * GRID, 0, 1, 0.5);        // top-right
+    renderTile(0, (rows - 1) * GRID, 8, 0.5);        // bottom-left
+    renderTile((cols - 1) * GRID, (rows - 1) * GRID, 9, 0.5); // bottom-right
+    for (let c = 1; c < cols - 1; c++) {
+      renderTile(c * GRID, 0, 3, 0.5);               // top wall
+      renderTile(c * GRID, (rows - 1) * GRID, 10, 0.5); // bottom wall
+    }
+    for (let r = 1; r < rows - 1; r++) {
+      renderTile(0, r * GRID, 2, 0.5);               // left wall
+      renderTile((cols - 1) * GRID, r * GRID, 11, 0.5); // right wall
+    }
+
+    // 3. Render user-placed tiles from template (on top of default floor)
+    if (template.tiles) {
+      for (const t of template.tiles) {
+        renderTile(t.x, t.y, t.t, t.layer === 'overlay' ? 5 : 1);
+      }
+    }
+
+    // Border walls (procedural physics, based on neighbors)
     this.walls = this.physics.add.staticGroup();
     this._buildWallWithDoor('N', WT, DW, wallColor);
     this._buildWallWithDoor('S', WT, DW, wallColor);
