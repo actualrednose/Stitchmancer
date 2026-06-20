@@ -20,6 +20,7 @@ export default class Shade extends Enemy {
     this.lastShotAt = 0;
     this.strafeDir = Math.random() < 0.5 ? -1 : 1;
     this.strafeChangeAt = 0;
+    this.enemyType = 'shade';
   }
 
   updateAI(player, time) {

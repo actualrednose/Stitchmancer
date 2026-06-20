@@ -461,7 +461,7 @@ export default class EditorScene extends Phaser.Scene {
         this.selectedTile = (this.selectedTile - 1 + MAX_TILE_ID + 1) % (MAX_TILE_ID + 1);
         this._drawTilePalette(); this._updateInfoBar();
       } else if (this.selectedType === 'spawner') {
-        this.spawnerEnemy = this.spawnerEnemy === 'crawler' ? 'shade' : 'crawler';
+        this.spawnerEnemy = this.spawnerEnemy === 'crawler' ? 'shade' : this.spawnerEnemy === 'shade' ? 'shambler' : 'crawler';
         this._updateInfoBar();
       }
     });
@@ -471,7 +471,7 @@ export default class EditorScene extends Phaser.Scene {
         this.selectedTile = (this.selectedTile + 1) % (MAX_TILE_ID + 1);
         this._drawTilePalette(); this._updateInfoBar();
       } else if (this.selectedType === 'spawner') {
-        this.spawnerEnemy = this.spawnerEnemy === 'crawler' ? 'shade' : 'crawler';
+        this.spawnerEnemy = this.spawnerEnemy === 'crawler' ? 'shade' : this.spawnerEnemy === 'shade' ? 'shambler' : 'crawler';
         this._updateInfoBar();
       }
     });
@@ -726,6 +726,7 @@ export default class EditorScene extends Phaser.Scene {
         for (let i = 0; i < obj.count; i++) {
           let enemy;
           if (obj.enemy === 'shade') enemy = new Shade(this, obj.x + (i * 20), obj.y);
+          else if (obj.enemy === 'shambler') enemy = new Shambler(this, obj.x + (i * 20), obj.y);
           else enemy = new Crawler(this, obj.x + (i * 20), obj.y);
           enemy.sprite.setDepth(3);
           this.testEnemies.push(enemy);

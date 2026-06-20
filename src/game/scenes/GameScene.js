@@ -9,7 +9,7 @@ import Projectile from '../Projectile.js';
 import BodyPartPickup from '../BodyPartPickup.js';
 import HealthPotion from '../HealthPotion.js';
 import { generateFloor } from '../systems/DungeonGenerator.js';
-import { rollBodyPart } from '../data/bodyParts.js';
+import { rollBodyPart, rollEnemyDrop } from '../data/bodyParts.js';
 import { GraftManager, SLOT } from '../systems/GraftManager.js';
 import audio from '../AudioManager.js';
 import { spawnBurst } from '../ParticleBurst.js';
@@ -24,6 +24,9 @@ export default class GameScene extends Phaser.Scene {
     this.load.image('player-arm', `${bp}/sprites/player/default-arm.png`);
     this.load.image('player-leg', `${bp}/sprites/player/default-leg.png`);
     this.load.image('shambler', `${bp}/sprites/enemies/shambler.png`);
+    this.load.image('shambler_arm', `${bp}/sprites/player/Gaol/shambler_arm.png`);
+    this.load.image('shambler_leg', `${bp}/sprites/player/Gaol/shambler_leg.png`);
+    this.load.image('shambler_head', `${bp}/sprites/player/Gaol/shambler_head.png`);
   }
 
   create() {
@@ -109,7 +112,7 @@ export default class GameScene extends Phaser.Scene {
   spawnEnemyProjectile(type, x, y, dirX, dirY) { const p = new Projectile(this, type, x, y, dirX, dirY); this.projectiles.push(p); if (this.player && this.player.sprite) this.physics.add.overlap(p.sprite, this.player.sprite, () => { if (p.alive && this.player && !this.player.dead) p.onHitPlayer(this.player); }); if (this.walls) this.physics.add.collider(p.sprite, this.walls, () => { if (p.alive) p.onHitWall(); }); return p; }
   onProjectileDestroyed(p) { const i = this.projectiles.indexOf(p); if (i >= 0) this.projectiles.splice(i, 1); }
 
-  onEnemyKilled(enemy) { const i = this.enemies.indexOf(enemy); if (i >= 0) this.enemies.splice(i, 1); this.stats.enemiesKilled++; const ib = enemy.isBoss; if (ib) { this.burst(enemy.x, enemy.y, '#dc2626', CONFIG.JUICE.PARTICLES.BOSS_DEATH); audio.play('bossDeath'); this.shake(CONFIG.JUICE.SCREEN_SHAKE.BOSS_DEATH.duration, CONFIG.JUICE.SCREEN_SHAKE.BOSS_DEATH.intensity); this.hitStop(CONFIG.JUICE.HIT_STOP.BOSS_DEATH); } else { this.burst(enemy.x, enemy.y, enemy.color || '#f87171', CONFIG.JUICE.PARTICLES.ENEMY_DEATH); audio.play('enemyDeath'); this.hitStop(CONFIG.JUICE.HIT_STOP.MELEE_KILL); } if (Math.random() < CONFIG.CRAWLER.DROP_CHANCE) { const part = rollBodyPart(); const pickup = new BodyPartPickup(this, enemy.x, enemy.y, part); this.pickups.push(pickup); if (this.currentRoom.droppedPickups) this.currentRoom.droppedPickups.push({ kind: 'part', x: enemy.x, y: enemy.y, part }); } if (this.enemies.length === 0 && !this.currentRoom.cleared) { this.currentRoom.cleared = true; this.locked = false; this._clearLockedDoors(); audio.play('doorOpen'); this.events.emit('room-cleared', { room: this.currentRoom }); } }
+  onEnemyKilled(enemy) { const i = this.enemies.indexOf(enemy); if (i >= 0) this.enemies.splice(i, 1); this.stats.enemiesKilled++; const ib = enemy.isBoss; if (ib) { this.burst(enemy.x, enemy.y, '#dc2626', CONFIG.JUICE.PARTICLES.BOSS_DEATH); audio.play('bossDeath'); this.shake(CONFIG.JUICE.SCREEN_SHAKE.BOSS_DEATH.duration, CONFIG.JUICE.SCREEN_SHAKE.BOSS_DEATH.intensity); this.hitStop(CONFIG.JUICE.HIT_STOP.BOSS_DEATH); } else { this.burst(enemy.x, enemy.y, enemy.color || '#f87171', CONFIG.JUICE.PARTICLES.ENEMY_DEATH); audio.play('enemyDeath'); this.hitStop(CONFIG.JUICE.HIT_STOP.MELEE_KILL); } if (Math.random() < CONFIG.CRAWLER.DROP_CHANCE) { const part = enemy.enemyType ? rollEnemyDrop(enemy.enemyType) : rollBodyPart(); const pickup = new BodyPartPickup(this, enemy.x, enemy.y, part); this.pickups.push(pickup); if (this.currentRoom.droppedPickups) this.currentRoom.droppedPickups.push({ kind: 'part', x: enemy.x, y: enemy.y, part }); } if (this.enemies.length === 0 && !this.currentRoom.cleared) { this.currentRoom.cleared = true; this.locked = false; this._clearLockedDoors(); audio.play('doorOpen'); this.events.emit('room-cleared', { room: this.currentRoom }); } }
   onPotionCollected() { if (this.currentRoom.type === 'TREASURE' && !this.currentRoom.cleared) { this.currentRoom.cleared = true; this.events.emit('room-cleared', { room: this.currentRoom }); } }
 
   onBossKilled(boss) { const i = this.enemies.indexOf(boss); if (i >= 0) this.enemies.splice(i, 1); this.boss = null; this.bossDefeated = true; this.stats.enemiesKilled++; this.burst(boss.x, boss.y, '#dc2626', CONFIG.JUICE.PARTICLES.BOSS_DEATH); audio.play('bossDeath'); this.shake(CONFIG.JUICE.SCREEN_SHAKE.BOSS_DEATH.duration, CONFIG.JUICE.SCREEN_SHAKE.BOSS_DEATH.intensity); this.hitStop(CONFIG.JUICE.HIT_STOP.BOSS_DEATH); if (this.currentRoom.type === 'BOSS') { this.currentRoom.cleared = true; this.locked = false; this._clearLockedDoors(); } const part = rollBodyPart(); const pickup = new BodyPartPickup(this, boss.x, boss.y, part); this.pickups.push(pickup); if (this.currentRoom.droppedPickups) this.currentRoom.droppedPickups.push({ kind: 'part', x: boss.x, y: boss.y, part }); this._showMvpComplete(); }

@@ -61,7 +61,24 @@ export default class Player {
   get moveSpeed() { return CONFIG.PLAYER.MOVE_SPEED * this.grafts.getStatMods().moveSpeedMult; }
   get attackDamageMult() { return this.grafts.getStatMods().attackDamageMult; }
   get damageTakenMult() { return this.grafts.getStatMods().damageTakenMult; }
-  _refreshGraftIndicators() { for (const [slot, partKey] of Object.entries(SLOT_TO_PART)) { const bp = this.bodyParts[partKey]; if (!bp) continue; const g = this.grafts.getPart(slot); if (g) bp.sprite.setTint(hexToInt(g.color)); else bp.sprite.setTint(bp.defaultTint); } }
+  _refreshGraftIndicators() {
+    for (const [slot, partKey] of Object.entries(SLOT_TO_PART)) {
+      const bp = this.bodyParts[partKey];
+      if (!bp) continue;
+      const g = this.grafts.getPart(slot);
+      if (g) {
+        // Swap sprite texture if the graft has a custom sprite
+        if (g.sprite && this.scene.textures.exists(g.sprite)) {
+          bp.sprite.setTexture(g.sprite);
+        }
+        bp.sprite.setTint(hexToInt(g.color));
+      } else {
+        // Revert to default texture
+        bp.sprite.setTexture(bp.layout.texture);
+        bp.sprite.setTint(bp.defaultTint);
+      }
+    }
+  }
   _emitGraftsChanged() { if (this.scene?.events) this.scene.events.emit('grafts-changed', { left: this.grafts.getPart(SLOT.ARM_LEFT), right: this.grafts.getPart(SLOT.ARM_RIGHT), head: this.grafts.getPart(SLOT.HEAD), leftLeg: this.grafts.getPart(SLOT.LEG_LEFT), rightLeg: this.grafts.getPart(SLOT.LEG_RIGHT) }); }
   takeDamage(amount, knockbackDir) {
     if (this.dead) return false; const now = this.scene.time.now; if (now < this.invulnUntil) return false;

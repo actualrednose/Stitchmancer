@@ -18,5 +18,6 @@ export default class Crawler extends Enemy {
       knockbackResist: 1,
       moveSpeed: CONFIG.CRAWLER.MOVE_SPEED,
     });
+    this.enemyType = 'crawler';
   }
 }

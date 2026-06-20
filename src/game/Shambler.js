@@ -60,6 +60,8 @@ export default class Shambler extends Enemy {
 
     // Face left by default (sprite art faces left)
     this._facingDir = -1;
+
+    this.enemyType = 'shambler';
   }
 
   updateAI(player, time) {
