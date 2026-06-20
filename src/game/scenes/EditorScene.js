@@ -138,6 +138,55 @@ export default class EditorScene extends Phaser.Scene {
     g.lineStyle(3, 0x3f3f46, 1);
     g.strokeRect(0, 0, ROOM_W, ROOM_H);
     this.gridGfx = g;
+
+    // Paint default wall tiles along the edges using the current tileset.
+    // Tile layout:
+    //   corners: TL=1, TR=2, BL=9, BR=10
+    //   left=3, top=4, bottom=11, right=12
+    this._drawEdgeTiles();
+  }
+
+  _drawEdgeTiles() {
+    const ts = this.currentTileset;
+    if (!ts) return;
+    if (this.edgeTileLayer) this.edgeTileLayer.destroy(true);
+    this.edgeTileLayer = this.add.container(0, 0);
+    this.edgeTileLayer.setDepth(0.5);
+
+    const cols = Math.floor(ROOM_W / GRID); // 40
+    const rows = Math.floor(ROOM_H / GRID); // 22
+
+    // Helper to draw a tile from the tileset at a grid position
+    const drawTile = (gx, gy, tileId) => {
+      const x = gx * GRID, y = gy * GRID;
+      const srcCol = tileId % TILESET_COLS;
+      const srcRow = Math.floor(tileId / TILESET_COLS);
+      const sprite = this.add.image(x + GRID / 2, y + GRID / 2, ts);
+      sprite.setCrop(srcCol * TILE_SIZE, srcRow * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+      sprite.setOrigin(0, 0);
+      sprite.x = x - srcCol * TILE_SIZE * TILE_SCALE;
+      sprite.y = y - srcRow * TILE_SIZE * TILE_SCALE;
+      sprite.setScale(TILE_SCALE);
+      this.edgeTileLayer.add(sprite);
+    };
+
+    // Corners
+    drawTile(0, 0, 1);           // top-left
+    drawTile(cols - 1, 0, 2);    // top-right
+    drawTile(0, rows - 1, 9);    // bottom-left
+    drawTile(cols - 1, rows - 1, 10); // bottom-right
+
+    // Top + bottom edges (skip corners)
+    for (let c = 1; c < cols - 1; c++) {
+      drawTile(c, 0, 4);         // top wall
+      drawTile(c, rows - 1, 11); // bottom wall
+    }
+
+    // Left + right edges (skip corners)
+    for (let r = 1; r < rows - 1; r++) {
+      drawTile(0, r, 3);         // left wall
+      drawTile(cols - 1, r, 12); // right wall
+    }
   }
 
   // --- Object palette (bottom bar) ---
@@ -375,6 +424,7 @@ export default class EditorScene extends Phaser.Scene {
       this.floorThemeIndex = (this.floorThemeIndex + 1) % FLOOR_THEMES.length;
       this._tilesetIndex = 0;
       this._refreshTilesets();
+      this._drawEdgeTiles();
       this._redrawTiles();
       this._drawTilePalette();
       this._updateInfoBar();
@@ -383,6 +433,7 @@ export default class EditorScene extends Phaser.Scene {
       if (this.confirmAction || this.testing) return;
       if (this._availableTilesets.length > 1) {
         this._tilesetIndex = (this._tilesetIndex + 1) % this._availableTilesets.length;
+        this._drawEdgeTiles();
         this._redrawTiles();
         this._drawTilePalette();
         this._updateInfoBar();
@@ -572,6 +623,7 @@ export default class EditorScene extends Phaser.Scene {
   _startTest() {
     this.testing = true;
     this.gridGfx.setVisible(false);
+    if (this.edgeTileLayer) this.edgeTileLayer.setVisible(false);
     if (this.objectGfx) this.objectGfx.setVisible(false);
     if (this.paletteElements) this.paletteElements.forEach(e => e.setVisible(false));
     if (this.infoTexts) this.infoTexts.forEach(t => t.setVisible(false));
@@ -628,6 +680,7 @@ export default class EditorScene extends Phaser.Scene {
     if (this.testText) { this.testText.destroy(); this.testText = null; }
 
     this.gridGfx.setVisible(true);
+    if (this.edgeTileLayer) this.edgeTileLayer.setVisible(true);
     if (this.objectGfx) this.objectGfx.setVisible(true);
     if (this.paletteElements) this.paletteElements.forEach(e => e.setVisible(true));
     if (this.infoTexts) this.infoTexts.forEach(t => t.setVisible(true));
