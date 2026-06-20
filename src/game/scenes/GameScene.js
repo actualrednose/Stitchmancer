@@ -3,6 +3,7 @@ import { CONFIG, hexToInt } from '../config.js';
 import Player from '../Player.js';
 import Crawler from '../Crawler.js';
 import Shade from '../Shade.js';
+import Shambler from '../Shambler.js';
 import Boss from '../Boss.js';
 import Projectile from '../Projectile.js';
 import BodyPartPickup from '../BodyPartPickup.js';
@@ -22,6 +23,7 @@ export default class GameScene extends Phaser.Scene {
     this.load.image('player-head', `${bp}/sprites/player/default-head.png`);
     this.load.image('player-arm', `${bp}/sprites/player/default-arm.png`);
     this.load.image('player-leg', `${bp}/sprites/player/default-leg.png`);
+    this.load.image('shambler', `${bp}/sprites/enemies/shambler.png`);
   }
 
   create() {
@@ -67,7 +69,7 @@ export default class GameScene extends Phaser.Scene {
     this.add.text(RW / 2, 60, typeLabel.text, { fontFamily: 'Courier New, monospace', fontSize: '16px', color: typeLabel.color, fontStyle: 'bold' }).setOrigin(0.5);
     this.add.text(RW / 2, RH - 30, `floor ${this.floor.floorIndex}  room (${room.gx}, ${room.gy})  ${room.type}`, { fontFamily: 'Courier New, monospace', fontSize: '12px', color: '#3f3f46' }).setOrigin(0.5);
     this.locked = false;
-    if (room.type === 'ENEMY' && !room.cleared) { const { MIN, MAX } = CONFIG.CRAWLER.SPAWN_PER_ROOM; const count = MIN + Math.floor(Math.random() * (MAX - MIN + 1)); for (let i = 0; i < count; i++) { let ex, ey, a = 0; do { ex = 100 + Math.random() * (RW - 200); ey = 100 + Math.random() * (RH - 200); a++; } while (a < 20 && Math.hypot(ex - px, ey - py) < 250); let enemy; if (Math.random() < CONFIG.SHADE.SPAWN_WEIGHT) enemy = new Shade(this, ex, ey); else enemy = new Crawler(this, ex, ey); this.enemies.push(enemy); this.physics.add.collider(enemy.sprite, this.walls); } if (this.enemies.length > 0) { this.locked = true; this._renderLockedDoors(); } }
+    if (room.type === 'ENEMY' && !room.cleared) { const { MIN, MAX } = CONFIG.CRAWLER.SPAWN_PER_ROOM; const count = MIN + Math.floor(Math.random() * (MAX - MIN + 1)); for (let i = 0; i < count; i++) { let ex, ey, a = 0; do { ex = 100 + Math.random() * (RW - 200); ey = 100 + Math.random() * (RH - 200); a++; } while (a < 20 && Math.hypot(ex - px, ey - py) < 250); let enemy; const roll = Math.random(); if (roll < CONFIG.SHADE.SPAWN_WEIGHT) enemy = new Shade(this, ex, ey); else if (roll < CONFIG.SHADE.SPAWN_WEIGHT + 0.3) enemy = new Shambler(this, ex, ey); else enemy = new Crawler(this, ex, ey); this.enemies.push(enemy); this.physics.add.collider(enemy.sprite, this.walls); } if (this.enemies.length > 0) { this.locked = true; this._renderLockedDoors(); } }
     else if (room.type === 'TREASURE' && !room.cleared) { const has = (room.droppedPickups || []).some(s => s.kind === 'potion'); if (!has) { const potion = new HealthPotion(this, RW / 2, RH / 2); this.pickups.push(potion); } }
     else if (room.type === 'BOSS' && !room.cleared) { this.boss = new Boss(this, RW / 2, RH / 2); this.enemies.push(this.boss); this.physics.add.collider(this.boss.sprite, this.walls); this.locked = true; this._renderLockedDoors(); }
     for (const enemy of this.enemies) { this.physics.add.overlap(this.player.sprite, enemy.sprite, () => { if (!enemy.alive || this.player.dead) return; const now = this.time.now; if (now < this.player.invulnUntil) return; const kdx = this.player.sprite.x - enemy.x, kdy = this.player.sprite.y - enemy.y, len = Math.max(Math.hypot(kdx, kdy), 1); this.player.takeDamage(enemy.contactDamage, { x: kdx / len, y: kdy / len }); this.persistentHp = this.player.hp; this.events.emit('player-hp-changed', { hp: this.player.hp, max: this.player.maxHp }); const ib = enemy.isBoss; if (ib) { this.shake(CONFIG.JUICE.SCREEN_SHAKE.BOSS_CHARGE.duration, CONFIG.JUICE.SCREEN_SHAKE.BOSS_CHARGE.intensity); this.hitStop(CONFIG.JUICE.HIT_STOP.BOSS_CHARGE); } else this.shake(CONFIG.JUICE.SCREEN_SHAKE.PLAYER_HIT.duration, CONFIG.JUICE.SCREEN_SHAKE.PLAYER_HIT.intensity); audio.play('playerHurt'); }); }

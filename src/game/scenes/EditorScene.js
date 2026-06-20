@@ -29,6 +29,7 @@ import Phaser from '../phaserg.js';
 import { CONFIG, hexToInt } from '../config.js';
 import Crawler from '../Crawler.js';
 import Shade from '../Shade.js';
+import Shambler from '../Shambler.js';
 import Boss from '../Boss.js';
 import HealthPotion from '../HealthPotion.js';
 import Player from '../Player.js';
@@ -64,6 +65,7 @@ export default class EditorScene extends Phaser.Scene {
     this.load.image('player-head', `${bp}/sprites/player/default-head.png`);
     this.load.image('player-arm', `${bp}/sprites/player/default-arm.png`);
     this.load.image('player-leg', `${bp}/sprites/player/default-leg.png`);
+    this.load.image('shambler', `${bp}/sprites/enemies/shambler.png`);
     // Load tilesets for ALL floor themes so switching themes is instant.
     // Naming convention: tileset_{theme}_{n}.png where theme is lowercase.
     for (const theme of FLOOR_THEMES) {
