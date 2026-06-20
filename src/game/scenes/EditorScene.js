@@ -714,16 +714,18 @@ export default class EditorScene extends Phaser.Scene {
       this.testPlayer.update();
       const time = this.time.now;
       for (const enemy of this.testEnemies) enemy.update(this.testPlayer, time);
-      // Depth-sort overlay tiles: tiles below the player's y render in front
-      // of the player (depth > player), tiles above render behind (depth < player).
+      // Depth-sort overlay tiles: tiles whose top edge is below the player's
+      // feet (player.y + half player height) render in front of the player;
+      // tiles whose top edge is above the player's feet render behind.
       if (this.overlayTileLayer) {
-        const playerY = this.testPlayer.sprite.y;
+        const playerFeetY = this.testPlayer.sprite.y + 20; // approx feet position
         this.overlayTileLayer.list.forEach(sprite => {
-          // sprite.y is the world y of the tile center
-          if (sprite.y > playerY) {
-            sprite.setDepth(15); // in front of player (player depth ~3-6)
+          // sprite.y is the center of the tile; tile top = sprite.y - GRID/2
+          const tileTopY = sprite.y - GRID / 2;
+          if (tileTopY >= playerFeetY) {
+            sprite.setDepth(15); // in front of player
           } else {
-            sprite.setDepth(5); // behind player
+            sprite.setDepth(5);  // behind player
           }
         });
       }
