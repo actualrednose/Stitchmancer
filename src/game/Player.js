@@ -6,10 +6,10 @@ import audio from './AudioManager.js';
 const BODY_LAYOUT = {
   torso:    { texture: 'player-torso', w: 38, h: 38, dx: 0,   dy: 2,   scale: 2.1 },
   head:     { texture: 'player-head',  w: 24, h: 24, dx: 0,   dy: -24, scale: 1.3 },
-  armLeft:  { texture: 'player-arm',   w: 14, h: 28, dx: -26, dy: 2,   scale: 1.6 },
-  armRight: { texture: 'player-arm',   w: 14, h: 28, dx: 26,  dy: 2,   scale: 1.6 },
-  legLeft:  { texture: 'player-leg',   w: 16, h: 22, dx: -8,  dy: 28,  scale: 1.3 },
-  legRight: { texture: 'player-leg',   w: 16, h: 22, dx: 8,   dy: 28,  scale: 1.3 },
+  armLeft:  { texture: 'player-arm',   w: 14, h: 28, dx: -33, dy: 2,   scale: 1.6 },
+  armRight: { texture: 'player-arm',   w: 14, h: 28, dx: 33,  dy: 2,   scale: 1.6 },
+  legLeft:  { texture: 'player-leg',   w: 16, h: 22, dx: -12, dy: 30,  scale: 1.3 },
+  legRight: { texture: 'player-leg',   w: 16, h: 22, dx: 12,  dy: 30,  scale: 1.3 },
 };
 const DEFAULT_TINT = { torso: 0xffffff, head: 0xffffff, armLeft: 0xffffff, armRight: 0xffffff, legLeft: 0xffffff, legRight: 0xffffff };
 const SLOT_TO_PART = { HEAD: 'head', ARM_LEFT: 'armLeft', ARM_RIGHT: 'armRight', LEG_LEFT: 'legLeft', LEG_RIGHT: 'legRight' };
