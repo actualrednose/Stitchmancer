@@ -12,8 +12,8 @@ const BODY_LAYOUT = {
   armLeft:  { texture: 'player-arm',   w: 14, h: 28, dx: -22, dy: -10,  scale: 1.6 },
   armRight: { texture: 'player-arm',   w: 14, h: 28, dx: 22,  dy: -10,  scale: 1.6 },
   // Leg content starts at y=0 in sprite, torso content ends at y=15 (center y=9)
-  legLeft:  { texture: 'player-leg',   w: 16, h: 22, dx: -10, dy: 15,  scale: 1.3 },
-  legRight: { texture: 'player-leg',   w: 16, h: 22, dx: 10,  dy: 15,  scale: 1.3 },
+  legLeft:  { texture: 'player-leg',   w: 16, h: 22, dx: -10, dy: 15,  scale: 1.7 },
+  legRight: { texture: 'player-leg',   w: 16, h: 22, dx: 10,  dy: 15,  scale: 1.7 },
 };
 const DEFAULT_TINT = { torso: 0xffffff, head: 0xffffff, armLeft: 0xffffff, armRight: 0xffffff, legLeft: 0xffffff, legRight: 0xffffff };
 const SLOT_TO_PART = { HEAD: 'head', ARM_LEFT: 'armLeft', ARM_RIGHT: 'armRight', LEG_LEFT: 'legLeft', LEG_RIGHT: 'legRight' };
