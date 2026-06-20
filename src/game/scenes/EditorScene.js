@@ -29,6 +29,8 @@ import Phaser from '../phaserg.js';
 import { CONFIG, hexToInt } from '../config.js';
 import Crawler from '../Crawler.js';
 import Shade from '../Shade.js';
+import Boss from '../Boss.js';
+import HealthPotion from '../HealthPotion.js';
 import Player from '../Player.js';
 
 const GRID = 32, ROOM_W = 1280, ROOM_H = 720;
@@ -715,16 +717,28 @@ export default class EditorScene extends Phaser.Scene {
     this.physics.add.collider(this.testPlayer.sprite, this.testWalls);
 
     this.testEnemies = [];
+    this.testBoss = null;
+    this.testPickups = [];
     for (const obj of this.objects) {
       if (obj.type === 'spawner') {
         for (let i = 0; i < obj.count; i++) {
           let enemy;
           if (obj.enemy === 'shade') enemy = new Shade(this, obj.x + (i * 20), obj.y);
           else enemy = new Crawler(this, obj.x + (i * 20), obj.y);
-          enemy.sprite.setDepth(3); // render above floor tiles (depth 1) but below player limbs (3-6)
+          enemy.sprite.setDepth(3);
           this.testEnemies.push(enemy);
           this.physics.add.collider(enemy.sprite, this.testWalls);
         }
+      } else if (obj.type === 'boss') {
+        this.testBoss = new Boss(this, obj.x, obj.y);
+        this.testBoss.sprite.setDepth(3);
+        this.testEnemies.push(this.testBoss);
+        this.physics.add.collider(this.testBoss.sprite, this.testWalls);
+      } else if (obj.type === 'item') {
+        const potion = new HealthPotion(this, obj.x, obj.y);
+        potion.sprite.setDepth(3);
+        potion.label.setDepth(4);
+        this.testPickups.push(potion);
       }
     }
 
@@ -738,6 +752,9 @@ export default class EditorScene extends Phaser.Scene {
     if (this.testPlayer) { this.testPlayer.destroy(); this.testPlayer = null; }
     for (const e of this.testEnemies || []) e.destroy();
     this.testEnemies = [];
+    this.testBoss = null;
+    for (const p of this.testPickups || []) p.destroy();
+    this.testPickups = [];
     if (this.testWalls) { this.testWalls.clear(true, true); this.testWalls = null; }
     if (this.testText) { this.testText.destroy(); this.testText = null; }
 
@@ -754,19 +771,19 @@ export default class EditorScene extends Phaser.Scene {
       this.testPlayer.update();
       const time = this.time.now;
       for (const enemy of this.testEnemies) enemy.update(this.testPlayer, time);
-      // Depth-sort overlay tiles: tiles whose top edge is below the player's
-      // feet render in front of the player; tiles above render behind.
-      // Player body parts are at depth 3-6, so we use depth 2 (behind) or 7 (in front).
+      // Update pickups (auto-collect potions)
+      for (const pickup of [...(this.testPickups || [])]) {
+        pickup.update(this.testPlayer);
+      }
+      // Depth-sort overlay tiles
       if (this.overlayTileSprites) {
         const playerFeetY = this.testPlayer.sprite.y + 20;
         for (const sprite of this.overlayTileSprites) {
           if (!sprite || !sprite.active) continue;
-          // Use the stored grid Y (world position of tile's top edge), not sprite.y
-          // (which is offset by the crop positioning trick).
           if (sprite._gridY >= playerFeetY) {
-            sprite.setDepth(7);  // in front of player
+            sprite.setDepth(7);
           } else {
-            sprite.setDepth(2);  // behind player
+            sprite.setDepth(2);
           }
         }
       }
