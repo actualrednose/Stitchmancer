@@ -44,8 +44,28 @@ export default class Player {
     this.invulnUntil = 0; this.dead = false;
     this.arms = { left: { lastAttackAt: 0, attackActiveUntil: 0, attackHitSet: new Set(), side: -1 }, right: { lastAttackAt: 0, attackActiveUntil: 0, attackHitSet: new Set(), side: 1 } };
     this._walkPhase = 0; this._armSwing = { left: 0, right: 0 };
+    this._healOnHit = false; this._healOnHitAmount = 0;  // Shambler Arm
+    this._leapState = { left: { until: 0, lastAt: 0, dx: 0, dy: 0 }, right: { until: 0, lastAt: 0, dx: 0, dy: 0 } };  // Shambler Leg
+    this.godMode = false;  // Debug god mode
     this._keyQHandler = () => this.tryAttack('left'); this._keyEHandler = () => this.tryAttack('right');
     scene.input.keyboard.on('keydown-Q', this._keyQHandler); scene.input.keyboard.on('keydown-E', this._keyEHandler);
+
+    // Shambler Leg leap: Shift = left leg, Ctrl = right leg
+    this._keyShiftHandler = () => this._tryLeap('left');
+    this._keyCtrlHandler = () => this._tryLeap('right');
+    scene.input.keyboard.on('keydown-SHIFT', this._keyShiftHandler);
+    scene.input.keyboard.on('keydown-CTRL', this._keyCtrlHandler);
+
+    // Shambler Head consume: H
+    this._keyHHandler = () => this._tryConsume();
+    scene.input.keyboard.on('keydown-H', this._keyHHandler);
+
+    // Debug god mode toggle: F12
+    scene.input.keyboard.on('keydown-F12', () => {
+      this.godMode = !this.godMode;
+      console.log('[Stitchmancer] God mode:', this.godMode);
+    });
+
     this._emitGraftsChanged();
   }
   get x() { return this.sprite.x; } get y() { return this.sprite.y; }
@@ -53,8 +73,60 @@ export default class Player {
   tryAttack(which) {
     if (this.dead || this._destroyed) return; const arm = this.arms[which]; if (!arm) return; const now = this.scene.time.now;
     const ability = this.grafts.getArmAbility(which);
-    if (ability) { if (now - arm.lastAttackAt < ability.cooldown) return; arm.lastAttackAt = now; arm.attackActiveUntil = now + CONFIG.PLAYER.ATTACK_DURATION; ability.fire(this, this.scene, this.facing); audio.play('shoot'); return; }
-    if (now - arm.lastAttackAt < CONFIG.PLAYER.ATTACK_COOLDOWN) return; arm.lastAttackAt = now; arm.attackActiveUntil = now + CONFIG.PLAYER.ATTACK_DURATION; arm.attackHitSet.clear(); audio.play('hit');
+    if (ability) {
+      if (now - arm.lastAttackAt < ability.cooldown) return;
+      arm.lastAttackAt = now; arm.attackActiveUntil = now + CONFIG.PLAYER.ATTACK_DURATION;
+      ability.fire(this, this.scene, this.facing); audio.play('shoot'); return;
+    }
+    if (now - arm.lastAttackAt < CONFIG.PLAYER.ATTACK_COOLDOWN) return;
+    arm.lastAttackAt = now; arm.attackActiveUntil = now + CONFIG.PLAYER.ATTACK_DURATION; arm.attackHitSet.clear(); audio.play('hit');
+  }
+
+  /** Shambler Leg leap — dash in facing direction. */
+  _tryLeap(which) {
+    if (this.dead || this._destroyed) return;
+    const slot = which === 'left' ? SLOT.LEG_LEFT : SLOT.LEG_RIGHT;
+    const leg = this.grafts.getPart(slot);
+    if (!leg || !leg.leap) return;
+    const now = this.scene.time.now;
+    const ls = this._leapState[which];
+    if (now < ls.lastAt + leg.leap.cooldown) return;
+    ls.lastAt = now;
+    ls.until = now + leg.leap.duration;
+    ls.dx = this.facing.x; ls.dy = this.facing.y;
+    this.sprite.body.setVelocity(ls.dx * leg.leap.speed, ls.dy * leg.leap.speed);
+  }
+
+  /** Shambler Head consume — eat a nearby dropped graft for HP. */
+  _tryConsume() {
+    if (this.dead || this._destroyed) return;
+    const head = this.grafts.getPart(SLOT.HEAD);
+    if (!head || !head.consume) return;
+    if (this.hp >= this.maxHp) return;
+    // Find nearest pickup within range
+    const pickups = this.scene.pickups;
+    if (!pickups) return;
+    let nearest = null, nearestDist = 80;
+    for (const p of pickups) {
+      if (p.collected) continue;
+      const d = Math.hypot(p.x - this.sprite.x, p.y - this.sprite.y);
+      if (d < nearestDist) { nearest = p; nearestDist = d; }
+    }
+    if (!nearest) return;
+    // Consume it: destroy the pickup, heal the player
+    nearest.collected = true;
+    if (nearest.destroy) nearest.destroy();
+    const idx = pickups.indexOf(nearest);
+    if (idx >= 0) pickups.splice(idx, 1);
+    // Also remove from room persistent list
+    const room = this.scene.currentRoom;
+    if (room && room.droppedPickups) {
+      const i = room.droppedPickups.findIndex(s => s.x === nearest.x && s.y === nearest.y);
+      if (i >= 0) room.droppedPickups.splice(i, 1);
+    }
+    this.hp = Math.min(this.maxHp, this.hp + head.consume.healAmount);
+    if (this.scene?.events) this.scene.events.emit('player-hp-changed', { hp: this.hp, max: this.maxHp });
+    audio.play('graftPickup');
   }
   equipGraft(part) { const prev = this.grafts.equip(part); this._applyStatMods(); this._refreshGraftIndicators(); this._emitGraftsChanged(); return prev; }
   _applyStatMods() { const mods = this.grafts.getStatMods(); const oldMaxHp = this.maxHp; this.maxHp = this.baseMaxHp + mods.maxHpBonus; if (this.maxHp > oldMaxHp) this.hp += (this.maxHp - oldMaxHp); this.hp = Math.min(this.hp, this.maxHp); if (this.scene?.events) this.scene.events.emit('player-hp-changed', { hp: this.hp, max: this.maxHp }); }
@@ -81,7 +153,9 @@ export default class Player {
   }
   _emitGraftsChanged() { if (this.scene?.events) this.scene.events.emit('grafts-changed', { left: this.grafts.getPart(SLOT.ARM_LEFT), right: this.grafts.getPart(SLOT.ARM_RIGHT), head: this.grafts.getPart(SLOT.HEAD), leftLeg: this.grafts.getPart(SLOT.LEG_LEFT), rightLeg: this.grafts.getPart(SLOT.LEG_RIGHT) }); }
   takeDamage(amount, knockbackDir) {
-    if (this.dead) return false; const now = this.scene.time.now; if (now < this.invulnUntil) return false;
+    if (this.dead) return false;
+    if (this.godMode) return false;  // god mode = invincible
+    const now = this.scene.time.now; if (now < this.invulnUntil) return false;
     const actualDamage = Math.round(amount * this.damageTakenMult); this.hp = Math.max(0, this.hp - actualDamage); this.invulnUntil = now + CONFIG.PLAYER.INVULN_AFTER_HIT;
     const flashTint = hexToInt(CONFIG.COLORS.PLAYER_HIT); for (const bp of Object.values(this.bodyParts)) bp.sprite.setTint(flashTint); this._flashTimer = 120;
     if (knockbackDir) { const k = CONFIG.PLAYER.KNOCKBACK; this.sprite.body.setVelocity(knockbackDir.x * k, knockbackDir.y * k); }
@@ -95,12 +169,28 @@ export default class Player {
     if (this.keys.A.isDown || this.cursors.left.isDown) dx -= 1; if (this.keys.D.isDown || this.cursors.right.isDown) dx += 1;
     if (this.keys.W.isDown || this.cursors.up.isDown) dy -= 1; if (this.keys.S.isDown || this.cursors.down.isDown) dy += 1;
     if (dx !== 0 || dy !== 0) { const len = Math.sqrt(dx * dx + dy * dy); dx /= len; dy /= len; }
-    const body = this.sprite.body, cs = Math.hypot(body.velocity.x, body.velocity.y), ms = this.moveSpeed;
+    const body = this.sprite.body, cs = Math.hypot(body.velocity.x, body.velocity.y);
+    const ms = this.godMode ? this.moveSpeed * 3 : this.moveSpeed;
     const isMoving = (dx !== 0 || dy !== 0);
-    if (cs < ms * 0.5) body.setVelocity(dx * ms, dy * ms); else { body.velocity.x *= 0.88; body.velocity.y *= 0.88; }
+    // Check if currently leaping (Shambler Leg)
+    const now = this.scene.time.now;
+    let isLeaping = false;
+    for (const which of ['left', 'right']) {
+      const ls = this._leapState[which];
+      if (now < ls.until) {
+        isLeaping = true;
+        // Maintain leap velocity
+        const leg = this.grafts.getPart(which === 'left' ? SLOT.LEG_LEFT : SLOT.LEG_RIGHT);
+        if (leg && leg.leap) {
+          body.setVelocity(ls.dx * leg.leap.speed, ls.dy * leg.leap.speed);
+        }
+      }
+    }
+    if (!isLeaping) {
+      if (cs < ms * 0.5) body.setVelocity(dx * ms, dy * ms); else { body.velocity.x *= 0.88; body.velocity.y *= 0.88; }
+    }
     if (isMoving) this._walkPhase += this.scene.game.loop.delta / 1000 * 8; else this._walkPhase *= 0.85;
     const walkSwing = Math.sin(this._walkPhase) * 0.5;
-    const now = this.scene.time.now;
     for (const which of ['left', 'right']) { const arm = this.arms[which]; if (now < arm.attackActiveUntil) { const td = CONFIG.PLAYER.ATTACK_DURATION, el = td - (arm.attackActiveUntil - now), pr = Math.min(1, el / (td * 0.5)); if (pr < 0.5) this._armSwing[which] = pr * 2; else this._armSwing[which] = (1 - (pr - 0.5) * 2); } else this._armSwing[which] *= 0.8; }
     const facingDir = this.facing.x < 0 ? 1 : -1;
     this.label.x = px; this.label.y = py + 48;
@@ -126,13 +216,31 @@ export default class Player {
       this.attackGfx.fillStyle(arcColor, 0.4); this.attackGfx.beginPath(); this.attackGfx.moveTo(this.sprite.x, this.sprite.y);
       this.attackGfx.arc(this.sprite.x, this.sprite.y, range, startAngle, endAngle, false); this.attackGfx.closePath(); this.attackGfx.fillPath();
       const enemies = this.scene.enemies; if (!enemies) continue;
-      for (const enemy of enemies) { if (!enemy.alive || arm.attackHitSet.has(enemy)) continue; const edx = enemy.x - this.sprite.x, edy = enemy.y - this.sprite.y, dist = Math.sqrt(edx * edx + edy * edy); if (dist > range + enemy.size / 2) continue; if (dist >= 1) { const ate = Math.atan2(edy, edx); let diff = ate - centerAngle; while (diff > Math.PI) diff -= Math.PI * 2; while (diff < -Math.PI) diff += Math.PI * 2; if (Math.abs(diff) > halfArc) continue; } const kbx = edx / Math.max(dist, 1), kby = edy / Math.max(dist, 1); const dmg = Math.round(CONFIG.PLAYER.ATTACK_DAMAGE * this.attackDamageMult); enemy.takeDamage(dmg, { x: kbx, y: kby }); arm.attackHitSet.add(enemy); }
+      for (const enemy of enemies) {
+        if (!enemy.alive || arm.attackHitSet.has(enemy)) continue;
+        const edx = enemy.x - this.sprite.x, edy = enemy.y - this.sprite.y, dist = Math.sqrt(edx * edx + edy * edy);
+        if (dist > range + enemy.size / 2) continue;
+        if (dist >= 1) { const ate = Math.atan2(edy, edx); let diff = ate - centerAngle; while (diff > Math.PI) diff -= Math.PI * 2; while (diff < -Math.PI) diff += Math.PI * 2; if (Math.abs(diff) > halfArc) continue; }
+        const kbx = edx / Math.max(dist, 1), kby = edy / Math.max(dist, 1);
+        // God mode = instakill; otherwise normal damage
+        const dmg = this.godMode ? 99999 : Math.round(CONFIG.PLAYER.ATTACK_DAMAGE * this.attackDamageMult);
+        enemy.takeDamage(dmg, { x: kbx, y: kby });
+        arm.attackHitSet.add(enemy);
+        // Shambler Arm: heal on hit
+        if (this._healOnHit && this._healOnHitAmount > 0) {
+          this.hp = Math.min(this.maxHp, this.hp + this._healOnHitAmount);
+          if (this.scene?.events) this.scene.events.emit('player-hp-changed', { hp: this.hp, max: this.maxHp });
+        }
+      }
     }
   }
   destroy() {
     this._destroyed = true;
     if (this._keyQHandler) this.scene.input.keyboard.off('keydown-Q', this._keyQHandler);
     if (this._keyEHandler) this.scene.input.keyboard.off('keydown-E', this._keyEHandler);
+    if (this._keyShiftHandler) this.scene.input.keyboard.off('keydown-SHIFT', this._keyShiftHandler);
+    if (this._keyCtrlHandler) this.scene.input.keyboard.off('keydown-CTRL', this._keyCtrlHandler);
+    if (this._keyHHandler) this.scene.input.keyboard.off('keydown-H', this._keyHHandler);
     this.aimLine.destroy(); this.attackGfx.destroy(); this.label.destroy(); this.sprite.destroy();
     for (const bp of Object.values(this.bodyParts || {})) { if (bp.sprite && bp.sprite.active) bp.sprite.destroy(); }
   }

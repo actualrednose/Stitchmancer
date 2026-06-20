@@ -3,25 +3,18 @@
  *
  * BodyPart shape:
  *   {
- *     id:          string — unique identifier
- *     name:        string — display name
- *     slot:        string — SLOT constant
- *     color:       string — hex color for tinting
- *     description: string — short description
- *     ability:     object — { cooldown, fire(player, scene, facing) } for arm grafts
- *     stats:       object — { moveSpeedMult, maxHpBonus, etc. } for leg/head grafts
- *     sprite:      string — texture key for the body part sprite (when grafted onto player)
+ *     id, name, slot, color, description,
+ *     ability:  { cooldown, fire(player, scene, facing) }  — for arm grafts
+ *     stats:    { moveSpeedMult, maxHpBonus, etc. }        — for leg/head grafts
+ *     sprite:   string — texture key for the body part sprite
  *   }
- *
- * Grafts are organized by source enemy. When an enemy dies, it drops limbs
- * from its own drop table (not the global pool).
  */
 
 import { SLOT } from '../systems/GraftManager.js';
 import { CONFIG } from '../config.js';
 
 // ============================================================================
-// DEMON ARM GRAFTS (from Crawler/Shade enemies)
+// ARM GRAFTS
 // ============================================================================
 
 export function createDemonArm() {
@@ -56,56 +49,26 @@ export function createSpiderArm() {
   };
 }
 
-// ============================================================================
-// SHAMBLER GRAFTS (from Shambler enemy)
-// ============================================================================
-
-/** Shambler Arm — heavy melee swipe with increased knockback. */
+/** Shambler Arm — melee swipe that heals 5 HP on enemy hit. 1400ms cooldown. */
 export function createShamblerArm() {
   return {
     id: 'shambler_arm', name: 'Shambler Arm', slot: SLOT.ARM_LEFT,
-    color: '#aab799', description: 'Heavy melee swipe with bonus knockback.',
+    color: '#aab799', description: 'Melee swipe, heals 5 HP on hit. 1400ms cooldown.',
     sprite: 'shambler_arm',
     ability: {
-      cooldown: 900,  // slower than base melee (760ms) but hits harder
+      cooldown: 1400,
       fire(player, scene, facing) {
-        // The Shambler Arm uses the melee swing system — we just trigger it.
-        // The damage bonus is applied via the player's attackDamageMult stat.
-        // This ability does nothing by itself; it's a melee-enhancing graft.
-        // For now, it just plays a sound as feedback.
-        if (scene.player) {
-          // Trigger a melee swing on this arm (same as base melee)
-          player.arms[player.grafts.getPart(SLOT.ARM_LEFT) === player.grafts.getPart('ARM_LEFT') ? 'left' : 'left'].attackActiveUntil = scene.time.now + CONFIG.PLAYER.ATTACK_DURATION;
-          player.arms.left.attackHitSet.clear();
-        }
+        // Trigger a melee swing — the heal-on-hit is handled in Player._updateAttack
+        // via the _healOnHit flag.
+        player._healOnHit = true;
+        player._healOnHitAmount = 5;
       },
     },
-    stats: { attackDamageMult: 1.5 },  // +50% melee damage
-  };
-}
-
-/** Shambler Legs — sturdy legs that increase HP but slow movement slightly. */
-export function createShamblerLeg() {
-  return {
-    id: 'shambler_leg', name: 'Shambler Leg', slot: SLOT.LEG_LEFT,
-    color: '#aab799', description: '+15 max HP, -10% move speed.',
-    sprite: 'shambler_leg',
-    stats: { maxHpBonus: 15, moveSpeedMult: 0.9 },
-  };
-}
-
-/** Shambler Head — hardened head that reduces damage taken. */
-export function createShamblerHead() {
-  return {
-    id: 'shambler_head', name: 'Shambler Head', slot: SLOT.HEAD,
-    color: '#aab799', description: '-15% damage taken.',
-    sprite: 'shambler_head',
-    stats: { damageTakenMult: 0.85 },
   };
 }
 
 // ============================================================================
-// LEG GRAFTS (generic, from Crawler/Shade)
+// LEG GRAFTS
 // ============================================================================
 
 export function createSwiftLegs() {
@@ -124,8 +87,19 @@ export function createIronLegs() {
   };
 }
 
+/** Shambler Leg — -10% move speed, but allows leaping (Shift for left, Ctrl for right). 500ms cooldown per leg. */
+export function createShamblerLeg() {
+  return {
+    id: 'shambler_leg', name: 'Shambler Leg', slot: SLOT.LEG_LEFT,
+    color: '#aab799', description: '-10% move speed, leap with Shift/Ctrl. 500ms cooldown.',
+    sprite: 'shambler_leg',
+    stats: { moveSpeedMult: 0.9 },
+    leap: { speed: 520, duration: 400, cooldown: 500 },
+  };
+}
+
 // ============================================================================
-// HEAD GRAFTS (generic, from Crawler/Shade)
+// HEAD GRAFTS
 // ============================================================================
 
 export function createDemonEyes() {
@@ -141,6 +115,16 @@ export function createStoneFace() {
     id: 'stone_face', name: 'Stone Face', slot: SLOT.HEAD,
     color: '#a8a29e', description: '-25% damage taken.',
     stats: { damageTakenMult: 0.75 },
+  };
+}
+
+/** Shambler Head — consume dropped grafts to recover 10 HP (press H). */
+export function createShamblerHead() {
+  return {
+    id: 'shambler_head', name: 'Shambler Head', slot: SLOT.HEAD,
+    color: '#aab799', description: 'Consume grafts for 10 HP (press H).',
+    sprite: 'shambler_head',
+    consume: { healAmount: 10, key: 'H' },
   };
 }
 
@@ -161,14 +145,7 @@ export function createSpiderArmFor(slot) { return createForSlot(createSpiderArm,
 // ENEMY DROP TABLES — each enemy drops its own limbs
 // ============================================================================
 
-/**
- * Drop tables per enemy type. When an enemy dies, rollEnemyDrop() picks
- * a random part from that enemy's table. Each entry specifies the factory
- * + which slot the part should be dropped for (so the player can choose
- * left/right via G/F when picking it up).
- */
 export const ENEMY_DROP_TABLES = {
-  // Crawler: drops Demon Arm, Swift Legs, Iron Legs, Demon Eyes, Stone Face
   crawler: [
     { weight: 2, factory: () => createForSlot(createDemonArm, SLOT.ARM_LEFT) },
     { weight: 2, factory: () => createForSlot(createDemonArm, SLOT.ARM_RIGHT) },
@@ -179,8 +156,6 @@ export const ENEMY_DROP_TABLES = {
     { weight: 1, factory: () => createDemonEyes() },
     { weight: 1, factory: () => createStoneFace() },
   ],
-
-  // Shade: drops Spider Arm + same pool as Crawler (it's a higher-tier enemy)
   shade: [
     { weight: 2, factory: () => createForSlot(createSpiderArm, SLOT.ARM_LEFT) },
     { weight: 2, factory: () => createForSlot(createSpiderArm, SLOT.ARM_RIGHT) },
@@ -188,8 +163,6 @@ export const ENEMY_DROP_TABLES = {
     { weight: 1, factory: () => createForSlot(createSwiftLegs, SLOT.LEG_RIGHT) },
     { weight: 1, factory: () => createDemonEyes() },
   ],
-
-  // Shambler: drops its own limbs (arm, leg, head)
   shambler: [
     { weight: 2, factory: () => createForSlot(createShamblerArm, SLOT.ARM_LEFT) },
     { weight: 2, factory: () => createForSlot(createShamblerArm, SLOT.ARM_RIGHT) },
@@ -199,15 +172,9 @@ export const ENEMY_DROP_TABLES = {
   ],
 };
 
-/**
- * Roll a body part drop for a specific enemy type.
- * @param {string} enemyType — 'crawler', 'shade', 'shambler', etc.
- * @returns {object|null} — a fresh BodyPart object, or null if no table exists
- */
 export function rollEnemyDrop(enemyType) {
   const table = ENEMY_DROP_TABLES[enemyType];
-  if (!table) return rollBodyPart(); // fallback to global pool
-
+  if (!table) return rollBodyPart();
   const totalWeight = table.reduce((sum, e) => sum + e.weight, 0);
   let r = Math.random() * totalWeight;
   for (const entry of table) {
@@ -218,7 +185,7 @@ export function rollEnemyDrop(enemyType) {
 }
 
 // ============================================================================
-// LEGACY GLOBAL DROP TABLE (used by boss + fallback)
+// LEGACY GLOBAL DROP TABLE (boss + fallback)
 // ============================================================================
 
 export const DROP_TABLE = [
