@@ -32,8 +32,8 @@ import Shade from '../Shade.js';
 import Player from '../Player.js';
 
 const GRID = 32, ROOM_W = 1280, ROOM_H = 720;
-const TILE_SIZE = 16;       // source tile size in tileset PNG
-const TILE_SCALE = 2;       // 16 * 2 = 32 = GRID
+const TILE_SIZE = 18;       // source tile size in tileset PNG
+const TILE_SCALE = 32 / 18; // 18 * (32/18) = 32 = GRID
 const TILESET_COLS = 8;     // tiles per row in the tileset
 const TILESET_ROWS = 8;     // tiles per col
 const MAX_TILE_ID = TILESET_COLS * TILESET_ROWS - 1; // 63
