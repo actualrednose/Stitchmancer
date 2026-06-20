@@ -588,12 +588,12 @@ export default class EditorScene extends Phaser.Scene {
         const cellKey = `${x},${y}`;
         const stack = this.tiles[cellKey];
 
-        if (!stack || stack.length === 0) {
-          // No user-placed tiles — show default floor tile
-          const sprite = makeTileSprite(x, y, DEFAULT_FLOOR_TILE);
-          this.tileLayer.add(sprite);
-        } else {
-          // Render all tiles in the stack (bottom to top)
+        // Always render the default floor tile first (lowest layer)
+        const floorSprite = makeTileSprite(x, y, DEFAULT_FLOOR_TILE);
+        this.tileLayer.add(floorSprite);
+
+        // Then render any user-placed tiles on top (bottom to top)
+        if (stack && stack.length > 0) {
           for (const tileData of stack) {
             const sprite = makeTileSprite(x, y, tileData.t);
             if (tileData.layer === 'overlay') {
