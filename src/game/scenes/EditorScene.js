@@ -546,11 +546,13 @@ export default class EditorScene extends Phaser.Scene {
 
   _redrawTiles() {
     if (this.tileLayer) this.tileLayer.destroy(true);
-    if (this.overlayTileLayer) this.overlayTileLayer.destroy(true);
+    // Destroy overlay tiles individually (they're not in a container)
+    if (this.overlayTileSprites) this.overlayTileSprites.forEach(s => { if (s && s.active) s.destroy(); });
+    this.overlayTileSprites = [];
+
     this.tileLayer = this.add.container(0, 0);
     this.tileLayer.setDepth(1);
-    this.overlayTileLayer = this.add.container(0, 0);
-    this.overlayTileLayer.setDepth(10);
+
     for (const [key, tileData] of Object.entries(this.tiles)) {
       const [x, y] = key.split(',').map(Number);
       const tileId = tileData.t;
@@ -563,8 +565,12 @@ export default class EditorScene extends Phaser.Scene {
       sprite.x = x - srcCol * TILE_SIZE * TILE_SCALE;
       sprite.y = y - srcRow * TILE_SIZE * TILE_SCALE;
       sprite.setScale(TILE_SCALE);
+
       if (layer === 'overlay') {
-        this.overlayTileLayer.add(sprite);
+        // Add directly to scene (NOT in a container) so setDepth() works
+        // relative to the player's body parts (depth 3-6).
+        sprite.setDepth(5); // default: behind player; updated each frame in test mode
+        this.overlayTileSprites.push(sprite);
       } else {
         this.tileLayer.add(sprite);
       }
@@ -715,19 +721,22 @@ export default class EditorScene extends Phaser.Scene {
       const time = this.time.now;
       for (const enemy of this.testEnemies) enemy.update(this.testPlayer, time);
       // Depth-sort overlay tiles: tiles whose top edge is below the player's
-      // feet (player.y + half player height) render in front of the player;
-      // tiles whose top edge is above the player's feet render behind.
-      if (this.overlayTileLayer) {
-        const playerFeetY = this.testPlayer.sprite.y + 20; // approx feet position
-        this.overlayTileLayer.list.forEach(sprite => {
-          // sprite.y is the center of the tile; tile top = sprite.y - GRID/2
-          const tileTopY = sprite.y - GRID / 2;
-          if (tileTopY >= playerFeetY) {
-            sprite.setDepth(15); // in front of player
+      // feet render in front of the player; tiles above render behind.
+      // Player body parts are at depth 3-6, so we use depth 2 (behind) or 7 (in front).
+      if (this.overlayTileSprites) {
+        const playerFeetY = this.testPlayer.sprite.y + 20;
+        for (const sprite of this.overlayTileSprites) {
+          if (!sprite || !sprite.active) continue;
+          // sprite.y is the world y of the sprite's origin (top-left after crop offset).
+          // The tile's visual top edge in world coords is approximately sprite.y
+          // (since origin is 0,0 and the crop starts at the tile's first row).
+          // We compare this to the player's feet position.
+          if (sprite.y >= playerFeetY) {
+            sprite.setDepth(7);  // in front of player
           } else {
-            sprite.setDepth(5);  // behind player
+            sprite.setDepth(2);  // behind player
           }
-        });
+        }
       }
     }
   }
