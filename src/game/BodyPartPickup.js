@@ -69,12 +69,17 @@ export default class BodyPartPickup {
     if (inRange) {
       // Show appropriate prompt based on slot type
       const slot = this.part.slot;
+      // Check if player has Shambler Head (consume ability)
+      const head = player.grafts.getPart('HEAD');
+      const canConsume = head && head.consume && player.hp < player.maxHp;
+      let consumeText = canConsume ? '  [H] consume' : '';
+
       if (slot === SLOT.ARM_LEFT || slot === SLOT.ARM_RIGHT) {
-        this.prompt.setText('[G] left arm   [F] right arm');
+        this.prompt.setText(`[G] left arm   [F] right arm${consumeText}`);
       } else if (slot === SLOT.LEG_LEFT || slot === SLOT.LEG_RIGHT) {
-        this.prompt.setText('[G] left leg   [F] right leg');
+        this.prompt.setText(`[G] left leg   [F] right leg${consumeText}`);
       } else {
-        this.prompt.setText('[G] equip');
+        this.prompt.setText(`[G] equip${consumeText}`);
       }
     }
   }

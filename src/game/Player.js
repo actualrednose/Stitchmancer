@@ -79,6 +79,7 @@ export default class Player {
     if (ability) {
       if (now - arm.lastAttackAt < ability.cooldown) return;
       arm.lastAttackAt = now; arm.attackActiveUntil = now + CONFIG.PLAYER.ATTACK_DURATION;
+      arm.attackHitSet.clear();  // clear so each swing can hit enemies fresh
       ability.fire(this, this.scene, this.facing); audio.play('shoot'); return;
     }
     if (now - arm.lastAttackAt < CONFIG.PLAYER.ATTACK_COOLDOWN) return;
