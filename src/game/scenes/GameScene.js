@@ -147,19 +147,43 @@ export default class GameScene extends Phaser.Scene {
       }
     }
 
-    // 2. Auto-render edge wall tiles (same layout as editor)
-    // Corners: TL=0, TR=1, BL=8, BR=9; left=2, top=3, bottom=10, right=11
-    renderTile(0, 0, 0, 0.5);                        // top-left
-    renderTile((cols - 1) * GRID, 0, 1, 0.5);        // top-right
-    renderTile(0, (rows - 1) * GRID, 8, 0.5);        // bottom-left
+    // 2. Auto-render edge wall tiles (same layout as editor), but skip
+    //    cells that fall inside a door opening on walls with neighbors.
+    //    Corners: TL=0, TR=1, BL=8, BR=9; left=2, top=3, bottom=10, right=11
+    const doorHalf = DW / 2;
+    const doorCenterX = RW / 2;
+    const doorCenterY = RH / 2;
+    // A grid cell is skipped if its pixel range overlaps the door opening.
+    const cellOverlapsDoor = (cellStart, doorCenter) => {
+      const cellEnd = cellStart + GRID;
+      return cellEnd > doorCenter - doorHalf && cellStart < doorCenter + doorHalf;
+    };
+    const hasDoorN = this.currentRoom.neighbors.N !== null;
+    const hasDoorS = this.currentRoom.neighbors.S !== null;
+    const hasDoorE = this.currentRoom.neighbors.E !== null;
+    const hasDoorW = this.currentRoom.neighbors.W !== null;
+
+    renderTile(0, 0, 0, 0.5);                              // top-left
+    renderTile((cols - 1) * GRID, 0, 1, 0.5);              // top-right
+    renderTile(0, (rows - 1) * GRID, 8, 0.5);              // bottom-left
     renderTile((cols - 1) * GRID, (rows - 1) * GRID, 9, 0.5); // bottom-right
     for (let c = 1; c < cols - 1; c++) {
-      renderTile(c * GRID, 0, 3, 0.5);               // top wall
-      renderTile(c * GRID, (rows - 1) * GRID, 10, 0.5); // bottom wall
+      const cx = c * GRID;
+      if (!(hasDoorN && cellOverlapsDoor(cx, doorCenterX))) {
+        renderTile(cx, 0, 3, 0.5);                         // top wall
+      }
+      if (!(hasDoorS && cellOverlapsDoor(cx, doorCenterX))) {
+        renderTile(cx, (rows - 1) * GRID, 10, 0.5);        // bottom wall
+      }
     }
     for (let r = 1; r < rows - 1; r++) {
-      renderTile(0, r * GRID, 2, 0.5);               // left wall
-      renderTile((cols - 1) * GRID, r * GRID, 11, 0.5); // right wall
+      const ry = r * GRID;
+      if (!(hasDoorW && cellOverlapsDoor(ry, doorCenterY))) {
+        renderTile(0, ry, 2, 0.5);                         // left wall
+      }
+      if (!(hasDoorE && cellOverlapsDoor(ry, doorCenterY))) {
+        renderTile((cols - 1) * GRID, ry, 11, 0.5);        // right wall
+      }
     }
 
     // 3. Render user-placed tiles from template (on top of default floor)
