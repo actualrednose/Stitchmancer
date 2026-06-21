@@ -36,6 +36,17 @@ const PROJECTILE_CONFIG = {
     color: CONFIG.COLORS.SHADOW_BOLT, edgeColor: 0x3b0764,
     onHitEnemy: null, onHitPlayer: 'damage', explosion: true,
   },
+  bone: {
+    owner: 'enemy',
+    size: 18,
+    speed: CONFIG.GAOLMAN.PROJECTILE_SPEED,
+    damage: CONFIG.GAOLMAN.PROJECTILE_DAMAGE,
+    lifetime: CONFIG.GAOLMAN.PROJECTILE_LIFETIME,
+    color: CONFIG.COLORS.BONE, edgeColor: 0x52525b,
+    onHitEnemy: null, onHitPlayer: 'damage', explosion: false,
+    sprite: 'gaolman_bone',           // use a sprite instead of a circle
+    rotationSpeed: CONFIG.GAOLMAN.PROJECTILE_ROTATION_SPEED,  // deg/sec
+  },
 };
 
 export default class Projectile {
@@ -50,10 +61,20 @@ export default class Projectile {
     this.alive = true;
 
     // Create visual + physics body
-    this.sprite = scene.add.circle(x, y, cfg.size / 2, hexToInt(cfg.color));
-    this.sprite.setStrokeStyle(2, cfg.edgeColor);
-    scene.physics.add.existing(this.sprite);
-    this.sprite.body.setCircle(cfg.size / 2, -cfg.size / 4, -cfg.size / 4);
+    if (cfg.sprite && scene.textures.exists(cfg.sprite)) {
+      // Sprite-based projectile (e.g. bone). Depth 4 so it renders above enemies.
+      this.sprite = scene.add.image(x, y, cfg.sprite);
+      this.sprite.setScale(cfg.size / Math.max(this.sprite.width, this.sprite.height));
+      this.sprite.setDepth(4);
+      scene.physics.add.existing(this.sprite);
+      this.sprite.body.setCircle(cfg.size / 2, (this.sprite.width - cfg.size) / 2, (this.sprite.height - cfg.size) / 2);
+    } else {
+      // Default circle projectile
+      this.sprite = scene.add.circle(x, y, cfg.size / 2, hexToInt(cfg.color));
+      this.sprite.setStrokeStyle(2, cfg.edgeColor);
+      scene.physics.add.existing(this.sprite);
+      this.sprite.body.setCircle(cfg.size / 2, -cfg.size / 4, -cfg.size / 4);
+    }
 
     // Set velocity in the given direction
     const len = Math.max(Math.hypot(dirX, dirY), 0.001);
@@ -69,6 +90,11 @@ export default class Projectile {
 
   update() {
     if (!this.alive) return;
+    // Spin sprite-based projectiles (e.g. bone) as they fly
+    if (this.cfg.rotationSpeed && this.sprite && this.sprite.active) {
+      const deltaSec = this.scene.game.loop.delta / 1000;
+      this.sprite.rotation += this.cfg.rotationSpeed * Math.PI / 180 * deltaSec;
+    }
     // Despawn on lifetime expiry
     if (this.scene.time.now - this.spawnedAt >= this.lifetime) {
       this.destroy();

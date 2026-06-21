@@ -170,6 +170,17 @@ export const ENEMY_DROP_TABLES = {
     { weight: 2, factory: () => createForSlot(createShamblerLeg, SLOT.LEG_RIGHT) },
     { weight: 2, factory: () => createShamblerHead() },
   ],
+  // Placeholder: Gaolman drops fall back to the legacy global table until
+  // dedicated Gaolman grafts (arm/leg/head) are added. Replace this entry
+  // with createGaolmanArm/Leg/Head factories once those exist.
+  gaolman: [
+    { weight: 1, factory: () => createForSlot(createDemonArm, SLOT.ARM_LEFT) },
+    { weight: 1, factory: () => createForSlot(createDemonArm, SLOT.ARM_RIGHT) },
+    { weight: 1, factory: () => createForSlot(createSwiftLegs, SLOT.LEG_LEFT) },
+    { weight: 1, factory: () => createForSlot(createSwiftLegs, SLOT.LEG_RIGHT) },
+    { weight: 1, factory: () => createDemonEyes() },
+    { weight: 1, factory: () => createStoneFace() },
+  ],
 };
 
 export function rollEnemyDrop(enemyType) {

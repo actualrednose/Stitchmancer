@@ -29,6 +29,23 @@ export const CONFIG = {
     ZIGZAG_AMPLITUDE: 0.8,  // how much sideways movement (0=none, 1=full perpendicular)
     SPRITE_SCALE: 1.8,      // 18x36 sprite * 1.8 = 32x65 rendered
   },
+  GAOLMAN: {
+    SIZE: 36,
+    MOVE_SPEED: 110,            // slower than Shade (160), faster than Shambler (70)
+    MAX_HP: 30,                 // sturdier than Shade (22), squishier than Shambler (35)
+    CONTACT_DAMAGE: 10,         // low — ranged-focused
+    KNOCKBACK: 200,
+    PREFERRED_DISTANCE: 320,    // tries to keep solid distance from the player
+    STRAFE_JITTER: 0.5,         // perpendicular evasion strength
+    STRAFE_CHANGE_INTERVAL: 700,// ms between strafe direction flips
+    THROW_COOLDOWN: 1700,       // ms between bone throws
+    PROJECTILE_DAMAGE: 12,
+    PROJECTILE_SPEED: 300,
+    PROJECTILE_LIFETIME: 1800,
+    PROJECTILE_ROTATION_SPEED: 720,  // deg/sec — bone spins as it flies
+    SPRITE_SCALE: 2,            // Gaolman.png base size * 2
+    SPAWN_WEIGHT: 0.15,         // base chance to spawn instead of crawler
+  },
   SHADE: { SIZE: 36, MOVE_SPEED: 160, MAX_HP: 22, CONTACT_DAMAGE: 8, KNOCKBACK: 240, PROJECTILE_DAMAGE: 10, PROJECTILE_SPEED: 320, PROJECTILE_LIFETIME: 1800, SHOOT_COOLDOWN: 1500, PREFERRED_DISTANCE: 280, STRAFE_JITTER: 0.4, SPAWN_WEIGHT: 0.4 },
   WEB_SHOT: { SIZE: 14, SPEED: 560, DAMAGE: 14, LIFETIME: 900, COOLDOWN: 480, SLOW_FACTOR: 0.4, SLOW_DURATION: 1800 },
   BOSS: { SIZE: 80, MAX_HP: 600, CONTACT_DAMAGE: 20, KNOCKBACK_RESIST: 0.15, MOVE_SPEED: 60, ATTACK_INTERVAL: 2200, ATTACK_INTERVAL_PHASE_2: 1800, ATTACK_INTERVAL_PHASE_3: 1400, TELEGRAPH_DURATION: 600, CHARGE_SPEED: 620, CHARGE_DURATION: 700, SPIT_PROJECTILE_COUNT: 8, SPIT_PROJECTILE_SPEED: 280, SPIT_PROJECTILE_DAMAGE: 14, SPIT_PROJECTILE_LIFETIME: 2000, SUMMON_COUNT: 2, SUMMON_INTERVAL: 5, PHASE_THRESHOLDS: [0.66, 0.33], GUARANTEED_DROP: true },
@@ -46,8 +63,8 @@ export const CONFIG = {
   COLORS: {
     BG: '#0a0a0c', FLOOR: '#1a1a20', WALL: '#3f3f46', WALL_EDGE: '#52525b',
     PLAYER: '#4ade80', PLAYER_AIM: '#fde047', PLAYER_HIT: '#fca5a5', ATTACK: '#fef08a',
-    CRAWLER: '#f87171', CRAWLER_HIT: '#fecaca', SHAMBLER: '#aab799', SHAMBLER_HIT: '#d4dbc8', SHADE: '#a78bfa', SHADE_HIT: '#ddd6fe',
-    SHADOW_BOLT: '#7c3aed', FIREBALL: '#fb923c', WEB_SHOT: '#cbd5e1', POTION: '#22c55e',
+    CRAWLER: '#f87171', CRAWLER_HIT: '#fecaca', SHAMBLER: '#aab799', SHAMBLER_HIT: '#d4dbc8', SHADE: '#a78bfa', SHADE_HIT: '#ddd6fe', GAOLMAN: '#d4d4d8', GAOLMAN_HIT: '#ffffff',
+    SHADOW_BOLT: '#7c3aed', FIREBALL: '#fb923c', WEB_SHOT: '#cbd5e1', BONE: '#e4e4e7', POTION: '#22c55e',
     LOCKED_DOOR: '#dc2626', PICKUP: '#facc15', PICKUP_ARM: '#facc15',
     ACCENT: '#a78bfa', TEXT: '#e4e4e7', MUTED: '#71717a',
   }
