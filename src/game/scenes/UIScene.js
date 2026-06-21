@@ -6,6 +6,7 @@ export default class UIScene extends Phaser.Scene {
     this.add.text(16, 12, 'STITCHMANCER', { fontFamily: 'Courier New, monospace', fontSize: '16px', color: CONFIG.COLORS.ACCENT, fontStyle: 'bold' });
     this.add.text(16, 36, 'Defeat The Maw', { fontFamily: 'Courier New, monospace', fontSize: '13px', color: '#71717a' });
     this.minimapGfx = this.add.graphics(); this.hpGfx = this.add.graphics();
+    this.cooldownGfx = this.add.graphics();  // per-frame redraw of cooldown bars
     this.floor = null; this.currentRoom = null; this.playerHp = 0; this.playerMaxHp = 1;
     this.leftGraft = null; this.rightGraft = null; this.headGraft = null; this.leftLegGraft = null; this.rightLegGraft = null;
     const gs = this.scene.get('GameScene');
@@ -16,6 +17,77 @@ export default class UIScene extends Phaser.Scene {
     if (gs.player && !this.playerMaxHp) { this.playerHp = gs.player.hp; this.playerMaxHp = gs.player.maxHp; this._drawHpBar(); }
     if (gs.player?.grafts && !this.leftGraft) { this.leftGraft = gs.player.grafts.getPart('ARM_LEFT'); this.rightGraft = gs.player.grafts.getPart('ARM_RIGHT'); this.headGraft = gs.player.grafts.getPart('HEAD'); this.leftLegGraft = gs.player.grafts.getPart('LEG_LEFT'); this.rightLegGraft = gs.player.grafts.getPart('LEG_RIGHT'); this._drawGraftsPanel(); }
   }
+
+  /** Per-frame: redraw cooldown bars next to each graft entry. */
+  update() {
+    const gs = this.scene.get('GameScene');
+    const player = gs.player;
+    if (!player || player.dead) {
+      this.cooldownGfx.clear();
+      return;
+    }
+    let cd;
+    try { cd = player.getCooldownState(); } catch (e) { this.cooldownGfx.clear(); return; }
+    if (!cd) { this.cooldownGfx.clear(); return; }
+
+    const g = this.cooldownGfx;
+    g.clear();
+
+    // Layout: graft panel entries are right-aligned at px = GAME_WIDTH - 16,
+    // starting at py = 16, line height 18px. The bar sits just to the LEFT
+    // of each text entry. Bar dimensions: 60w × 6h, vertically centered on
+    // the text line.
+    const px = CONFIG.GAME_WIDTH - 16;
+    const py = 16;
+    const lh = 18;
+    const barW = 60, barH = 6;
+    // Bar position: leave ~140px on the right for the text entry, plus
+    // a 6px gap. So bar's right edge is at px - 140 - 6 = px - 146.
+    const barRight = px - 146;
+    const barLeft = barRight - barW;
+
+    // Entries must match the order in _drawGraftsPanel()
+    const entries = [
+      { key: 'head',     label: 'Head'    },
+      { key: 'armLeft',  label: 'Q L arm' },
+      { key: 'armRight', label: 'E R arm' },
+      { key: 'legLeft',  label: 'L L leg' },
+      { key: 'legRight', label: 'R R leg' },
+    ];
+
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      const state = cd[e.key];
+      if (!state) continue;  // null = no ability on this slot, skip bar
+
+      const lineY = py + i * lh;
+      const barY = lineY + (lh - barH) / 2;
+
+      // Background (slot outline)
+      g.fillStyle(0x27272a, 1);
+      g.fillRect(barLeft, barY, barW, barH);
+      g.lineStyle(1, 0x3f3f46, 1);
+      g.strokeRect(barLeft, barY, barW, barH);
+
+      // Fill — represents cooldown progress. Full bar = on cooldown (just
+      // used). Empty bar = ready. So fill width = (remaining / total) * barW.
+      const ratio = state.total > 0 ? Math.max(0, Math.min(1, state.remaining / state.total)) : 0;
+      if (ratio > 0) {
+        // Color: brighter when close to ready
+        let fc;
+        if (ratio > 0.66) fc = 0xef4444;       // red — just used
+        else if (ratio > 0.33) fc = 0xeab308;  // yellow — halfway
+        else fc = 0x22c55e;                    // green — almost ready
+        g.fillStyle(fc, 1);
+        g.fillRect(barLeft + 1, barY + 1, Math.max(0, (barW - 2) * ratio), barH - 2);
+      } else {
+        // Ready — subtle green tint to indicate "good to go"
+        g.fillStyle(0x22c55e, 0.25);
+        g.fillRect(barLeft + 1, barY + 1, barW - 2, barH - 2);
+      }
+    }
+  }
+
   _drawHpBar() { const g = this.hpGfx; g.clear(); if (this.playerMaxHp <= 0) return; const bw = 320, bh = 18, x = (CONFIG.GAME_WIDTH - bw) / 2, y = 16; g.fillStyle(0x27272a, 1); g.fillRect(x, y, bw, bh); g.lineStyle(2, 0x3f3f46, 1); g.strokeRect(x, y, bw, bh); const r = Math.max(0, this.playerHp / this.playerMaxHp); if (r > 0) { const fw = Math.floor((bw - 4) * r); let fc; if (r > 0.5) fc = 0x22c55e; else if (r > 0.25) fc = 0xeab308; else fc = 0xef4444; g.fillStyle(fc, 1); g.fillRect(x + 2, y + 2, fw, bh - 4); } if (this._hpText) this._hpText.destroy(); this._hpText = this.add.text(CONFIG.GAME_WIDTH / 2, y + bh / 2, `${this.playerHp} / ${this.playerMaxHp}`, { fontFamily: 'Courier New, monospace', fontSize: '13px', color: '#e4e4e7', fontStyle: 'bold' }).setOrigin(0.5).setDepth(10); }
   _drawGraftsPanel() { if (this._graftTexts) this._graftTexts.forEach(t => t.destroy()); this._graftTexts = []; const px = CONFIG.GAME_WIDTH - 16, py = 16, lh = 18; const entries = [{ label: 'Head', graft: this.headGraft }, { label: 'Q L arm', graft: this.leftGraft }, { label: 'E R arm', graft: this.rightGraft }, { label: 'L L leg', graft: this.leftLegGraft }, { label: 'R R leg', graft: this.rightLegGraft }]; entries.forEach((e, i) => { const y = py + i * lh; const lc = e.graft ? e.graft.color : '#52525b'; const an = e.graft ? e.graft.name : '-'; const t = this.add.text(px, y, `${e.label}:  ${an}`, { fontFamily: 'Courier New, monospace', fontSize: '12px', color: lc, fontStyle: 'bold' }).setOrigin(1, 0).setDepth(10); this._graftTexts.push(t); }); }
   _drawMinimap() {

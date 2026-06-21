@@ -156,6 +156,73 @@ export default class Player {
     }
   }
   _emitGraftsChanged() { if (this.scene?.events) this.scene.events.emit('grafts-changed', { left: this.grafts.getPart(SLOT.ARM_LEFT), right: this.grafts.getPart(SLOT.ARM_RIGHT), head: this.grafts.getPart(SLOT.HEAD), leftLeg: this.grafts.getPart(SLOT.LEG_LEFT), rightLeg: this.grafts.getPart(SLOT.LEG_RIGHT) }); }
+
+  /**
+   * Return cooldown state for each graft slot, for the UI to render as bars.
+   * Each entry has:
+   *   - ready:     boolean — true if the ability is ready to use right now
+   *   - remaining: ms remaining until ready (0 if ready)
+   *   - total:     ms total cooldown duration (for bar fill ratio)
+   * Returns null for slots with no graft, or grafts without an ability
+   * (e.g. stat-only heads like Demon Eyes / Stone Face).
+   */
+  getCooldownState() {
+    const now = this.scene.time.now;
+    const out = {};
+
+    // Arms — Q (left) and E (right)
+    for (const which of ['left', 'right']) {
+      const arm = this.arms[which];
+      const ability = this.grafts.getArmAbility(which);
+      if (!ability) {
+        // Default melee attack — every player has this even with no arm graft
+        const total = CONFIG.PLAYER.ATTACK_COOLDOWN;
+        const elapsed = now - arm.lastAttackAt;
+        const remaining = Math.max(0, total - elapsed);
+        out[which === 'left' ? 'armLeft' : 'armRight'] = {
+          ready: remaining <= 0,
+          remaining,
+          total,
+        };
+      } else {
+        const total = ability.cooldown;
+        const elapsed = now - arm.lastAttackAt;
+        const remaining = Math.max(0, total - elapsed);
+        out[which === 'left' ? 'armLeft' : 'armRight'] = {
+          ready: remaining <= 0,
+          remaining,
+          total,
+        };
+      }
+    }
+
+    // Legs — Shift (left) and Ctrl (right). Only Shambler Leg has leap.
+    for (const which of ['left', 'right']) {
+      const slot = which === 'left' ? SLOT.LEG_LEFT : SLOT.LEG_RIGHT;
+      const leg = this.grafts.getPart(slot);
+      if (!leg || !leg.leap) {
+        out[which === 'left' ? 'legLeft' : 'legRight'] = null;
+        continue;
+      }
+      const ls = this._leapState[which];
+      const total = leg.leap.cooldown;
+      const elapsed = now - ls.lastAt;
+      const remaining = Math.max(0, total - elapsed);
+      out[which === 'left' ? 'legLeft' : 'legRight'] = {
+        ready: remaining <= 0,
+        remaining,
+        total,
+      };
+    }
+
+    // Head — Shambler Head's consume has no cooldown (it's instant), but
+    // if a future head ability has one, wire it up here. For now, return
+    // null so the UI doesn't draw a bar for heads.
+    out.head = null;
+
+    return out;
+  }
+
   takeDamage(amount, knockbackDir) {
     if (this.dead) return false;
     if (this.godMode) return false;  // god mode = invincible
