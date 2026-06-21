@@ -168,7 +168,7 @@ export const ENEMY_DROP_TABLES = {
     { weight: 2, factory: () => createForSlot(createShamblerArm, SLOT.ARM_RIGHT) },
     { weight: 2, factory: () => createForSlot(createShamblerLeg, SLOT.LEG_LEFT) },
     { weight: 2, factory: () => createForSlot(createShamblerLeg, SLOT.LEG_RIGHT) },
-    { weight: 1, factory: () => createShamblerHead() },
+    { weight: 2, factory: () => createShamblerHead() },
   ],
 };
 
