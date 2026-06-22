@@ -75,10 +75,10 @@ export default class GameScene extends Phaser.Scene {
   /**
    * Atmospheric post-processing applied to the main camera via Phaser's
    * built-in postFX API (WebGL shaders, GPU-rendered). Three subtle effects:
-   *   - Vignette (radius 0.5, strength 0.55): darkens screen edges.
-   *   - Bloom (threshold 0.7, blur 0.6, strength 0.85): makes bright
-   *     pixels glow (fireballs, bolts, pickups).
-   *   - Color matrix (contrast x1.12, saturation x1.15): cinematic lift.
+   *   - Vignette (radius 0.5, strength 0.3): gently darkens screen edges.
+   *   - Bloom (threshold 0.85, blur 0.4, strength 0.4): only the brightest
+   *     pixels (fireballs, bolts, pickups) get a soft glow.
+   *   - Color matrix (contrast x1.06, saturation x1.08): subtle cinematic lift.
    * Applied to GameScene's camera only — UIScene has its own camera and
    * stays crisp. Idempotent via cam.postFX.clear() so scene restarts
    * don't stack duplicates. Silently skips if WebGL is unavailable.
@@ -87,10 +87,10 @@ export default class GameScene extends Phaser.Scene {
     const cam = this.cameras.main;
     if (!cam.postFX) return;
     cam.postFX.clear();
-    cam.postFX.addVignette(0.5, 0.5, 0.5, 0.55);
-    cam.postFX.addBloom(0xffffff, 0, 0, 0.6, 0.85, 0.7);
+    cam.postFX.addVignette(0.5, 0.5, 0.5, 0.3);
+    cam.postFX.addBloom(0xffffff, 0, 0, 0.4, 0.4, 0.85);
     const cm = cam.postFX.addColorMatrix();
-    if (cm) { cm.contrast(1.12); cm.saturation(1.15); }
+    if (cm) { cm.contrast(1.06); cm.saturation(1.08); }
   }
 
   shake(d, i) { this.cameras.main.shake(d, i / 100); }
