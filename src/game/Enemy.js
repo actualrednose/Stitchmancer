@@ -26,8 +26,11 @@ export default class Enemy {
     // Drop shadow: soft dark ellipse beneath the enemy. Depth 1.5 — above
     // the floor (depth 1) but below the enemy sprite (depth 3). Subclasses
     // that swap in a sprite (Shambler, Gaolman) keep this shadow object
-    // since it's a separate game object.
-    this.shadow = scene.add.ellipse(x, y + size * 0.45, size * 1.1, size * 0.35, 0x000000, 0.4);
+    // since it's a separate game object, and can override shadowOffsetY
+    // after the sprite swap to place the shadow at the sprite's feet
+    // (taller sprites need a larger offset).
+    this.shadowOffsetY = size * 0.45;  // default: bottom of a circle of this size
+    this.shadow = scene.add.ellipse(x, y + this.shadowOffsetY, size * 1.1, size * 0.35, 0x000000, 0.4);
     this.shadow.setDepth(1.5);
 
     // Visual + physics body (colored circle)
@@ -124,7 +127,7 @@ export default class Enemy {
     // Update shadow position to follow the sprite
     if (this.shadow && this.shadow.active) {
       this.shadow.x = this.sprite.x;
-      this.shadow.y = this.sprite.y + this.size * 0.45;
+      this.shadow.y = this.sprite.y + this.shadowOffsetY;
     }
 
     // Subclass AI

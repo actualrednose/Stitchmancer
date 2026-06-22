@@ -58,6 +58,13 @@ export default class Shambler extends Enemy {
     );
     this.sprite.body.setCollideWorldBounds(true);
 
+    // Override shadow Y offset: sprite is 18x36 scaled 1.8 = 32.4 x 64.8,
+    // origin (0.5, 0.5), so feet are at y + 32.4. Shadow center at y + 28
+    // places the top of the ellipse (height ~13, top at y+21.5) just above
+    // the feet. Also widen the shadow to match the sprite width better.
+    this.shadowOffsetY = 28;
+    if (this.shadow) { this.shadow.setSize(40, 13); }
+
     // Face left by default (sprite art faces left)
     this._facingDir = -1;
 

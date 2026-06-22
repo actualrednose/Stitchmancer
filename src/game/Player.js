@@ -26,11 +26,14 @@ export default class Player {
     scene.physics.add.existing(this.sprite);
     this.sprite.body.setSize(torsoLayout.w, torsoLayout.h);
 
-    // Drop shadow: soft dark ellipse beneath the player. Rendered at depth
-    // 1.5 so it sits above the floor (depth 1) but below the torso (depth 3)
-    // and limbs (depth 4). Slightly squashed vertically to read as a shadow
-    // cast on the floor by an overhead light source.
-    this.shadow = scene.add.ellipse(x, y + 22, 44, 14, 0x000000, 0.45);
+    // Drop shadow: soft dark ellipse beneath the player's feet. Rendered at
+    // depth 1.5 so it sits above the floor (depth 1) but below the torso
+    // (depth 3) and limbs (depth 4). Slightly squashed vertically to read
+    // as a shadow cast on the floor by an overhead light source.
+    // Y offset = +46: legs extend from y+15 to y+52 (dy=15, h=22*scale 1.7
+    // = 37.4), so feet are at y+52. Shadow center at y+46 places the top of
+    // the ellipse (height 14, so top at y+39) just above the feet.
+    this.shadow = scene.add.ellipse(x, y + 46, 44, 14, 0x000000, 0.45);
     this.shadow.setDepth(1.5);
 
     this.bodyParts = {};
@@ -242,10 +245,10 @@ export default class Player {
   }
   die() { if (this.dead) return; this.dead = true; this.sprite.body.setVelocity(0, 0); for (const bp of Object.values(this.bodyParts)) bp.sprite.setTint(0x52525b); if (this.scene.onPlayerDeath) this.scene.onPlayerDeath(); }
   update() {
-    if (this.dead) { const px = this.sprite.x, py = this.sprite.y, fd = this.facing.x < 0 ? 1 : -1; this.label.x = px; this.label.y = py + 48; if (this.shadow && this.shadow.active) { this.shadow.x = px; this.shadow.y = py + 22; } for (const bp of Object.values(this.bodyParts)) { bp.sprite.x = px + bp.layout.dx; bp.sprite.y = py + bp.layout.dy; bp.sprite.setOrigin(0.5, 0.5); bp.sprite.setRotation(0); bp.sprite.setScale(bp.layout.scale * fd, bp.layout.scale); } this.aimLine.clear(); this.attackGfx.clear(); return; }
+    if (this.dead) { const px = this.sprite.x, py = this.sprite.y, fd = this.facing.x < 0 ? 1 : -1; this.label.x = px; this.label.y = py + 48; if (this.shadow && this.shadow.active) { this.shadow.x = px; this.shadow.y = py + 46; } for (const bp of Object.values(this.bodyParts)) { bp.sprite.x = px + bp.layout.dx; bp.sprite.y = py + bp.layout.dy; bp.sprite.setOrigin(0.5, 0.5); bp.sprite.setRotation(0); bp.sprite.setScale(bp.layout.scale * fd, bp.layout.scale); } this.aimLine.clear(); this.attackGfx.clear(); return; }
     const pointer = this.scene.input.activePointer, px = this.sprite.x, py = this.sprite.y;
     // Update shadow position to follow the player
-    if (this.shadow && this.shadow.active) { this.shadow.x = px; this.shadow.y = py + 22; }
+    if (this.shadow && this.shadow.active) { this.shadow.x = px; this.shadow.y = py + 46; }
     let dx = 0, dy = 0;
     if (this.keys.A.isDown || this.cursors.left.isDown) dx -= 1; if (this.keys.D.isDown || this.cursors.right.isDown) dx += 1;
     if (this.keys.W.isDown || this.cursors.up.isDown) dy -= 1; if (this.keys.S.isDown || this.cursors.down.isDown) dy += 1;

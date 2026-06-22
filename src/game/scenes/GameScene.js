@@ -371,7 +371,7 @@ export default class GameScene extends Phaser.Scene {
       for (const m of this._dustMotes) { if (m.sprite && m.sprite.active) m.sprite.destroy(); }
     }
     this._dustMotes = [];
-    const count = 32;  // ~32 motes per room — enough to feel ambient, not noisy
+    const count = 12;  // ~12 motes per room — subtle ambient texture
     for (let i = 0; i < count; i++) {
       const x = Math.random() * RW;
       const y = Math.random() * RH;
