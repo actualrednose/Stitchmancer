@@ -54,6 +54,7 @@ export default class GameScene extends Phaser.Scene {
     this.stats = { roomsVisited: 1, enemiesKilled: 0, graftsCollected: 0, floorReached: this.floor.floorIndex };
     this.persistentGrafts = new GraftManager(); this.persistentHp = CONFIG.PLAYER.MAX_HP; this.persistentGodMode = false;
     this.consecutiveNonDropKills = 0; // pity drop counter — forces a drop at PITY_DROP_THRESHOLD
+    this._ensureShadowTexture(); // create soft radial-gradient shadow texture (cached globally)
     this._buildRoom(this.currentRoom, null);
     this.input.keyboard.on('keydown-ESC', () => { if (this.player?.dead || this.bossDefeated) { this.scene.stop('UIScene'); this.scene.start('MenuScene'); return; } if (this.paused) this._resume(); else this._pause(); });
     this.input.keyboard.on('keydown-Q', () => { if (this.paused) { this.scene.stop('UIScene'); this.scene.start('MenuScene'); } });
@@ -353,6 +354,34 @@ export default class GameScene extends Phaser.Scene {
 
   _showMvpComplete() { const { WIDTH: RW, HEIGHT: RH } = CONFIG.ROOM; const overlay = this.add.rectangle(RW / 2, RH / 2, RW, RH, 0x000000, 0.8); overlay.setDepth(1000); this.add.text(RW / 2, RH / 2 - 140, 'THE MAW DEFEATED', { fontFamily: 'Courier New, monospace', fontSize: '56px', color: '#facc15', fontStyle: 'bold', stroke: '#000', strokeThickness: 6 }).setOrigin(0.5).setDepth(1001); this.add.text(RW / 2, RH / 2 - 70, 'MVP COMPLETE', { fontFamily: 'Courier New, monospace', fontSize: '36px', color: '#a78bfa', fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5).setDepth(1001); const s = this.stats; this.add.text(RW / 2, RH / 2 + 10, [`floor reached: ${s.floorReached}`, `rooms visited: ${s.roomsVisited}`, `enemies killed: ${s.enemiesKilled}`, `grafts collected: ${s.graftsCollected}`], { fontFamily: 'Courier New, monospace', fontSize: '18px', color: '#e4e4e7', align: 'left', lineSpacing: 6 }).setOrigin(0.5).setDepth(1001); this.add.text(RW / 2, RH / 2 + 110, '[ R ] restart       [ ESC ] back to menu', { fontFamily: 'Courier New, monospace', fontSize: '18px', color: '#a1a1aa' }).setOrigin(0.5).setDepth(1001); }
   onPlayerDeath() { audio.play('death'); this.shake(CONFIG.JUICE.SCREEN_SHAKE.PLAYER_DEATH.duration, CONFIG.JUICE.SCREEN_SHAKE.PLAYER_DEATH.intensity); const { WIDTH: RW, HEIGHT: RH } = CONFIG.ROOM; const overlay = this.add.rectangle(RW / 2, RH / 2, RW, RH, 0x000000, 0.7); overlay.setDepth(1000); this.add.text(RW / 2, RH / 2 - 120, 'YOU DIED', { fontFamily: 'Courier New, monospace', fontSize: '72px', color: '#ef4444', fontStyle: 'bold', stroke: '#000', strokeThickness: 6 }).setOrigin(0.5).setDepth(1001); const s = this.stats; this.add.text(RW / 2, RH / 2 + 10, [`floor reached: ${s.floorReached}`, `rooms visited: ${s.roomsVisited}`, `enemies killed: ${s.enemiesKilled}`, `grafts collected: ${s.graftsCollected}`], { fontFamily: 'Courier New, monospace', fontSize: '18px', color: '#a1a1aa', align: 'left', lineSpacing: 6 }).setOrigin(0.5).setDepth(1001); this.add.text(RW / 2, RH / 2 + 110, '[ R ] restart       [ ESC ] back to menu', { fontFamily: 'Courier New, monospace', fontSize: '18px', color: '#e4e4e7' }).setOrigin(0.5).setDepth(1001); }
+
+  /**
+   * Create a soft radial-gradient shadow texture (cached globally).
+   * The texture is a 64x64 canvas with a radial gradient from solid black
+   * at the center to fully transparent at the edge. This produces a soft,
+   * feathered shadow edge when scaled and placed under characters — much
+   * nicer than a hard-edged ellipse.
+   *
+   * Called once in create(); guarded by textures.exists() so scene restarts
+   * don't recreate it. Player and Enemy constructors reference this texture
+   * by key 'soft-shadow'.
+   */
+  _ensureShadowTexture() {
+    if (this.textures.exists('soft-shadow')) return;
+    const size = 64;
+    const canvasTex = this.textures.createCanvas('soft-shadow', size, size);
+    if (!canvasTex) return;  // fallback: shadow just won't render
+    const ctx = canvasTex.getContext();
+    const cx = size / 2, cy = size / 2;
+    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, size / 2);
+    grad.addColorStop(0.0, 'rgba(0, 0, 0, 1.0)');   // solid black center
+    grad.addColorStop(0.35, 'rgba(0, 0, 0, 0.75)'); // still dark
+    grad.addColorStop(0.65, 'rgba(0, 0, 0, 0.35)'); // fading
+    grad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');   // transparent edge
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+    canvasTex.refresh();
+  }
 
   /**
    * Spawn ambient dust motes — small semi-transparent dots that drift

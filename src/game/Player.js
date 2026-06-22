@@ -26,14 +26,17 @@ export default class Player {
     scene.physics.add.existing(this.sprite);
     this.sprite.body.setSize(torsoLayout.w, torsoLayout.h);
 
-    // Drop shadow: soft dark ellipse beneath the player's feet. Rendered at
-    // depth 1.5 so it sits above the floor (depth 1) but below the torso
-    // (depth 3) and limbs (depth 4). Slightly squashed vertically to read
-    // as a shadow cast on the floor by an overhead light source.
+    // Drop shadow: soft radial-gradient ellipse beneath the player's feet.
+    // Uses the 'soft-shadow' texture (64x64 canvas with radial gradient
+    // from solid black center to transparent edge) created by GameScene.
+    // Scaled to 44x14 to match the player's footprint. Depth 1.5 — above
+    // the floor (depth 1) but below the torso (depth 3) and limbs (depth 4).
     // Y offset = +46: legs extend from y+15 to y+52 (dy=15, h=22*scale 1.7
     // = 37.4), so feet are at y+52. Shadow center at y+46 places the top of
-    // the ellipse (height 14, so top at y+39) just above the feet.
-    this.shadow = scene.add.ellipse(x, y + 46, 44, 14, 0x000000, 0.45);
+    // the ellipse just above the feet.
+    this.shadow = scene.add.image(x, y + 46, 'soft-shadow');
+    this.shadow.setScale(44 / 64, 14 / 64);  // 64 = source texture size
+    this.shadow.setAlpha(0.5);
     this.shadow.setDepth(1.5);
 
     this.bodyParts = {};

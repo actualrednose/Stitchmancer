@@ -23,14 +23,16 @@ export default class Enemy {
     this.knockbackResist = knockbackResist;
     this.alive = true;
 
-    // Drop shadow: soft dark ellipse beneath the enemy. Depth 1.5 — above
-    // the floor (depth 1) but below the enemy sprite (depth 3). Subclasses
-    // that swap in a sprite (Shambler, Gaolman) keep this shadow object
-    // since it's a separate game object, and can override shadowOffsetY
-    // after the sprite swap to place the shadow at the sprite's feet
-    // (taller sprites need a larger offset).
+    // Drop shadow: soft radial-gradient ellipse beneath the enemy. Uses the
+    // 'soft-shadow' texture (64x64 canvas with radial gradient) created by
+    // GameScene. Depth 1.5 — above the floor (depth 1) but below the enemy
+    // sprite (depth 3). Subclasses that swap in a sprite (Shambler, Gaolman)
+    // keep this shadow object and can override shadowOffsetY + scale after
+    // the sprite swap to place the shadow at the sprite's feet.
     this.shadowOffsetY = size * 0.45;  // default: bottom of a circle of this size
-    this.shadow = scene.add.ellipse(x, y + this.shadowOffsetY, size * 1.1, size * 0.35, 0x000000, 0.4);
+    this.shadow = scene.add.image(x, y + this.shadowOffsetY, 'soft-shadow');
+    this.shadow.setScale((size * 1.1) / 64, (size * 0.35) / 64);
+    this.shadow.setAlpha(0.45);
     this.shadow.setDepth(1.5);
 
     // Visual + physics body (colored circle)

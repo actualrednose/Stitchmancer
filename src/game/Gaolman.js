@@ -51,10 +51,10 @@ export default class Gaolman extends Enemy {
 
     // Override shadow Y offset: sprite is 18x36 scaled 2 = 36 x 72,
     // origin (0.5, 0.5), so feet are at y + 36. Shadow center at y + 32
-    // places the top of the ellipse (height ~14, top at y+25) just above
-    // the feet. Widen shadow to match sprite width.
+    // places the top of the ellipse just above the feet. Rescale shadow
+    // to match sprite width (40x14, source texture is 64x64).
     this.shadowOffsetY = 32;
-    if (this.shadow) { this.shadow.setSize(40, 14); }
+    if (this.shadow) { this.shadow.setScale(40 / 64, 14 / 64); }
 
     // Face left by default (matches sprite art)
     this._facingDir = -1;
