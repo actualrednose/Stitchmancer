@@ -23,9 +23,17 @@ export default class Enemy {
     this.knockbackResist = knockbackResist;
     this.alive = true;
 
+    // Drop shadow: soft dark ellipse beneath the enemy. Depth 1.5 — above
+    // the floor (depth 1) but below the enemy sprite (depth 3). Subclasses
+    // that swap in a sprite (Shambler, Gaolman) keep this shadow object
+    // since it's a separate game object.
+    this.shadow = scene.add.ellipse(x, y + size * 0.45, size * 1.1, size * 0.35, 0x000000, 0.4);
+    this.shadow.setDepth(1.5);
+
     // Visual + physics body (colored circle)
     this.sprite = scene.add.circle(x, y, size / 2, hexToInt(color));
     this.sprite.setStrokeStyle(2, 0x0a0a0c);
+    this.sprite.setDepth(3);
     scene.physics.add.existing(this.sprite);
     this.sprite.body.setCircle(size / 2, -size / 4, -size / 4);
     this.sprite.body.setCollideWorldBounds(true);
@@ -83,11 +91,13 @@ export default class Enemy {
     if (!this.alive) return;
     this.alive = false;
     this.sprite.destroy();
+    if (this.shadow && this.shadow.active) this.shadow.destroy();
     if (this.scene.onEnemyKilled) this.scene.onEnemyKilled(this);
   }
 
   destroy() {
     if (this.sprite && this.sprite.active) this.sprite.destroy();
+    if (this.shadow && this.shadow.active) this.shadow.destroy();
   }
 
   /** Per-frame update: flash decay, knockback friction, then subclass AI. */
@@ -109,6 +119,12 @@ export default class Enemy {
     if (body) {
       body.velocity.x *= 0.85;
       body.velocity.y *= 0.85;
+    }
+
+    // Update shadow position to follow the sprite
+    if (this.shadow && this.shadow.active) {
+      this.shadow.x = this.sprite.x;
+      this.shadow.y = this.sprite.y + this.size * 0.45;
     }
 
     // Subclass AI

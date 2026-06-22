@@ -12,8 +12,8 @@ export default class Boss extends Enemy {
     this.hpBarFg = scene.add.rectangle(x - CONFIG.BOSS.SIZE / 2, y - CONFIG.BOSS.SIZE / 2 - 16, CONFIG.BOSS.SIZE, 6, 0xdc2626); this.hpBarFg.setOrigin(0, 0.5);
     audio.play('bossRoar');
   }
-  die() { if (!this.alive) return; this.alive = false; this.telegraphGfx.destroy(); this.hpBarBg.destroy(); this.hpBarFg.destroy(); this.sprite.destroy(); if (this.scene.onBossKilled) this.scene.onBossKilled(this); }
-  destroy() { if (this.telegraphGfx) this.telegraphGfx.destroy(); if (this.hpBarBg && this.hpBarBg.active) this.hpBarBg.destroy(); if (this.hpBarFg && this.hpBarFg.active) this.hpBarFg.destroy(); if (this.sprite && this.sprite.active) this.sprite.destroy(); }
+  die() { if (!this.alive) return; this.alive = false; this.telegraphGfx.destroy(); this.hpBarBg.destroy(); this.hpBarFg.destroy(); this.sprite.destroy(); if (this.shadow && this.shadow.active) this.shadow.destroy(); if (this.scene.onBossKilled) this.scene.onBossKilled(this); }
+  destroy() { if (this.telegraphGfx) this.telegraphGfx.destroy(); if (this.hpBarBg && this.hpBarBg.active) this.hpBarBg.destroy(); if (this.hpBarFg && this.hpBarFg.active) this.hpBarFg.destroy(); if (this.sprite && this.sprite.active) this.sprite.destroy(); if (this.shadow && this.shadow.active) this.shadow.destroy(); }
   updateAI(player, time) {
     if (!player || !player.sprite) return;
     const hpFrac = this.hp / this.maxHp;

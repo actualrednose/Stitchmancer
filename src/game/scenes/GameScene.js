@@ -107,6 +107,7 @@ export default class GameScene extends Phaser.Scene {
     else if (room.type === 'BOSS' && !room.cleared) { this.boss = new Boss(this, RW / 2, RH / 2); this.enemies.push(this.boss); this.physics.add.collider(this.boss.sprite, this.walls); this.locked = true; this._renderLockedDoors(); }
     for (const enemy of this.enemies) { this.physics.add.overlap(this.player.sprite, enemy.sprite, () => { if (!enemy.alive || this.player.dead) return; const now = this.time.now; if (now < this.player.invulnUntil) return; const kdx = this.player.sprite.x - enemy.x, kdy = this.player.sprite.y - enemy.y, len = Math.max(Math.hypot(kdx, kdy), 1); this.player.takeDamage(enemy.contactDamage, { x: kdx / len, y: kdy / len }); this.persistentHp = this.player.hp; this.events.emit('player-hp-changed', { hp: this.player.hp, max: this.player.maxHp }); const ib = enemy.isBoss; if (ib) { this.shake(CONFIG.JUICE.SCREEN_SHAKE.BOSS_CHARGE.duration, CONFIG.JUICE.SCREEN_SHAKE.BOSS_CHARGE.intensity); this.hitStop(CONFIG.JUICE.HIT_STOP.BOSS_CHARGE); } else this.shake(CONFIG.JUICE.SCREEN_SHAKE.PLAYER_HIT.duration, CONFIG.JUICE.SCREEN_SHAKE.PLAYER_HIT.intensity); audio.play('playerHurt'); }); }
     if (room.droppedPickups && room.droppedPickups.length > 0) { for (const spec of room.droppedPickups) { if (spec.kind === 'potion') { this.pickups.push(new HealthPotion(this, spec.x, spec.y)); } else { this.pickups.push(new BodyPartPickup(this, spec.x, spec.y, spec.part)); } } }
+    this._spawnDustMotes();
     this._transitioning = false;
     this.events.emit('room-entered', { room, floor: this.floor }); this.events.emit('player-hp-changed', { hp: this.player.hp, max: this.player.maxHp });
   }
@@ -308,6 +309,7 @@ export default class GameScene extends Phaser.Scene {
       }
     }
 
+    this._spawnDustMotes();
     this._transitioning = false;
     this.events.emit('room-entered', { room, floor: this.floor });
     this.events.emit('player-hp-changed', { hp: this.player.hp, max: this.player.maxHp });
@@ -352,5 +354,60 @@ export default class GameScene extends Phaser.Scene {
   _showMvpComplete() { const { WIDTH: RW, HEIGHT: RH } = CONFIG.ROOM; const overlay = this.add.rectangle(RW / 2, RH / 2, RW, RH, 0x000000, 0.8); overlay.setDepth(1000); this.add.text(RW / 2, RH / 2 - 140, 'THE MAW DEFEATED', { fontFamily: 'Courier New, monospace', fontSize: '56px', color: '#facc15', fontStyle: 'bold', stroke: '#000', strokeThickness: 6 }).setOrigin(0.5).setDepth(1001); this.add.text(RW / 2, RH / 2 - 70, 'MVP COMPLETE', { fontFamily: 'Courier New, monospace', fontSize: '36px', color: '#a78bfa', fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5).setDepth(1001); const s = this.stats; this.add.text(RW / 2, RH / 2 + 10, [`floor reached: ${s.floorReached}`, `rooms visited: ${s.roomsVisited}`, `enemies killed: ${s.enemiesKilled}`, `grafts collected: ${s.graftsCollected}`], { fontFamily: 'Courier New, monospace', fontSize: '18px', color: '#e4e4e7', align: 'left', lineSpacing: 6 }).setOrigin(0.5).setDepth(1001); this.add.text(RW / 2, RH / 2 + 110, '[ R ] restart       [ ESC ] back to menu', { fontFamily: 'Courier New, monospace', fontSize: '18px', color: '#a1a1aa' }).setOrigin(0.5).setDepth(1001); }
   onPlayerDeath() { audio.play('death'); this.shake(CONFIG.JUICE.SCREEN_SHAKE.PLAYER_DEATH.duration, CONFIG.JUICE.SCREEN_SHAKE.PLAYER_DEATH.intensity); const { WIDTH: RW, HEIGHT: RH } = CONFIG.ROOM; const overlay = this.add.rectangle(RW / 2, RH / 2, RW, RH, 0x000000, 0.7); overlay.setDepth(1000); this.add.text(RW / 2, RH / 2 - 120, 'YOU DIED', { fontFamily: 'Courier New, monospace', fontSize: '72px', color: '#ef4444', fontStyle: 'bold', stroke: '#000', strokeThickness: 6 }).setOrigin(0.5).setDepth(1001); const s = this.stats; this.add.text(RW / 2, RH / 2 + 10, [`floor reached: ${s.floorReached}`, `rooms visited: ${s.roomsVisited}`, `enemies killed: ${s.enemiesKilled}`, `grafts collected: ${s.graftsCollected}`], { fontFamily: 'Courier New, monospace', fontSize: '18px', color: '#a1a1aa', align: 'left', lineSpacing: 6 }).setOrigin(0.5).setDepth(1001); this.add.text(RW / 2, RH / 2 + 110, '[ R ] restart       [ ESC ] back to menu', { fontFamily: 'Courier New, monospace', fontSize: '18px', color: '#e4e4e7' }).setOrigin(0.5).setDepth(1001); }
 
-  update() { if (this.paused || this.player?.dead || this.bossDefeated) return; if (this.time.now < this.hitStopUntil) return; if (this.player) { this.player.update(); const time = this.time.now; for (const enemy of this.enemies) enemy.update(this.player, time); for (const p of this.projectiles) p.update(); for (const pickup of [...this.pickups]) pickup.update(this.player); const exitDir = this._checkDoorExit(); if (exitDir) this._transitionTo(exitDir); } }
+  /**
+   * Spawn ambient dust motes — small semi-transparent dots that drift
+   * slowly across the room. Creates a sense of still, dusty air in the
+   * dungeon. Motes wrap around at the screen edges so they never despawn.
+   *
+   * Called once per room build (both procedural and template paths).
+   * Old motes are destroyed automatically by `children.removeAll()` in
+   * _transitionTo, so we always start fresh.
+   */
+  _spawnDustMotes() {
+    const { WIDTH: RW, HEIGHT: RH } = CONFIG.ROOM;
+    // Destroy any motes left from a previous room (safety — _transitionTo
+    // already clears children, but this covers scene restart too).
+    if (this._dustMotes) {
+      for (const m of this._dustMotes) { if (m.sprite && m.sprite.active) m.sprite.destroy(); }
+    }
+    this._dustMotes = [];
+    const count = 32;  // ~32 motes per room — enough to feel ambient, not noisy
+    for (let i = 0; i < count; i++) {
+      const x = Math.random() * RW;
+      const y = Math.random() * RH;
+      // Size 1-3px — barely visible individually, but adds texture
+      const size = 1 + Math.random() * 2;
+      // Alpha 0.15-0.45 — most are quite faint
+      const alpha = 0.15 + Math.random() * 0.3;
+      // Slow drift: 4-14 px/sec in a random direction
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 4 + Math.random() * 10;
+      const sprite = this.add.circle(x, y, size, 0xe4e4e7, alpha);
+      sprite.setDepth(2);  // above floor (1), below player shadow (1.5)
+      this._dustMotes.push({
+        sprite,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+      });
+    }
+  }
+
+  /** Update dust motes: drift + wrap at screen edges. */
+  _updateDustMotes() {
+    if (!this._dustMotes) return;
+    const { WIDTH: RW, HEIGHT: RH } = CONFIG.ROOM;
+    const dt = this.game.loop.delta / 1000;
+    for (const m of this._dustMotes) {
+      if (!m.sprite || !m.sprite.active) continue;
+      m.sprite.x += m.vx * dt;
+      m.sprite.y += m.vy * dt;
+      // Wrap around at edges so motes stay in view
+      if (m.sprite.x < -5) m.sprite.x = RW + 5;
+      else if (m.sprite.x > RW + 5) m.sprite.x = -5;
+      if (m.sprite.y < -5) m.sprite.y = RH + 5;
+      else if (m.sprite.y > RH + 5) m.sprite.y = -5;
+    }
+  }
+
+  update() { if (this.paused || this.player?.dead || this.bossDefeated) return; if (this.time.now < this.hitStopUntil) return; if (this.player) { this.player.update(); const time = this.time.now; for (const enemy of this.enemies) enemy.update(this.player, time); for (const p of this.projectiles) p.update(); for (const pickup of [...this.pickups]) pickup.update(this.player); this._updateDustMotes(); const exitDir = this._checkDoorExit(); if (exitDir) this._transitionTo(exitDir); } }
 }
