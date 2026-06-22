@@ -55,6 +55,9 @@ export default class GameScene extends Phaser.Scene {
     this.persistentGrafts = new GraftManager(); this.persistentHp = CONFIG.PLAYER.MAX_HP; this.persistentGodMode = false;
     this.consecutiveNonDropKills = 0; // pity drop counter — forces a drop at PITY_DROP_THRESHOLD
     this._buildRoom(this.currentRoom, null);
+    // Atmospheric post-processing (vignette + bloom + contrast). Applied to
+    // GameScene's main camera only — UIScene stays crisp/readable.
+    this._setupPostFX();
     this.input.keyboard.on('keydown-ESC', () => { if (this.player?.dead || this.bossDefeated) { this.scene.stop('UIScene'); this.scene.start('MenuScene'); return; } if (this.paused) this._resume(); else this._pause(); });
     this.input.keyboard.on('keydown-Q', () => { if (this.paused) { this.scene.stop('UIScene'); this.scene.start('MenuScene'); } });
     this.input.keyboard.on('keydown-R', () => { if (this.player?.dead || this.bossDefeated) { this.scene.stop('UIScene'); this.scene.restart(); this.scene.launch('UIScene'); } });
@@ -68,6 +71,28 @@ export default class GameScene extends Phaser.Scene {
     this._pauseElements = [overlay, title, prompt];
   }
   _resume() { if (!this.paused) return; this.paused = false; this.physics.resume(); this.scene.resume('UIScene'); if (this._pauseElements) { for (const el of this._pauseElements) { if (el && el.active) el.destroy(); } this._pauseElements = null; } audio.play('resume'); }
+
+  /**
+   * Atmospheric post-processing applied to the main camera via Phaser's
+   * built-in postFX API (WebGL shaders, GPU-rendered). Three subtle effects:
+   *   - Vignette (radius 0.5, strength 0.55): darkens screen edges.
+   *   - Bloom (threshold 0.7, blur 0.6, strength 0.85): makes bright
+   *     pixels glow (fireballs, bolts, pickups).
+   *   - Color matrix (contrast x1.12, saturation x1.15): cinematic lift.
+   * Applied to GameScene's camera only — UIScene has its own camera and
+   * stays crisp. Idempotent via cam.postFX.clear() so scene restarts
+   * don't stack duplicates. Silently skips if WebGL is unavailable.
+   */
+  _setupPostFX() {
+    const cam = this.cameras.main;
+    if (!cam.postFX) return;
+    cam.postFX.clear();
+    cam.postFX.addVignette(0.5, 0.5, 0.5, 0.55);
+    cam.postFX.addBloom(0xffffff, 0, 0, 0.6, 0.85, 0.7);
+    const cm = cam.postFX.addColorMatrix();
+    if (cm) { cm.contrast(1.12); cm.saturation(1.15); }
+  }
+
   shake(d, i) { this.cameras.main.shake(d, i / 100); }
   hitStop(d) { this.hitStopUntil = Math.max(this.hitStopUntil, this.time.now + d); }
   burst(x, y, color, opts) { spawnBurst(this, x, y, { color, ...opts }); }
