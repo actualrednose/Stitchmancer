@@ -49,7 +49,7 @@ export default class GameScene extends Phaser.Scene {
     await RoomTemplateLoader.loadAllTemplates();
 
     this.floor = generateFloor(1); this.currentRoom = this.floor.start; this.currentRoom.visited = true;
-    this.enemies = []; this.projectiles = []; this.pickups = []; this.boss = null; this.bossDefeated = false;
+    this.enemies = []; this.projectiles = []; this.pickups = []; this.traps = []; this.boss = null; this.bossDefeated = false;
     this.paused = false; this.hitStopUntil = 0;
     this.stats = { roomsVisited: 1, enemiesKilled: 0, graftsCollected: 0, floorReached: this.floor.floorIndex };
     this.persistentGrafts = new GraftManager(); this.persistentHp = CONFIG.PLAYER.MAX_HP; this.persistentGodMode = false;
@@ -77,7 +77,7 @@ export default class GameScene extends Phaser.Scene {
   _buildRoom(room, enteredFromDir) {
     const { WIDTH: RW, HEIGHT: RH, WALL_THICKNESS: WT, DOOR_WIDTH: DW } = CONFIG.ROOM;
     const wallColor = hexToInt(CONFIG.COLORS.WALL), floorColor = hexToInt(CONFIG.COLORS.FLOOR);
-    this.enemies = []; this.projectiles = []; this.pickups = [];
+    this.enemies = []; this.projectiles = []; this.pickups = []; this.traps = [];
     this.physics.world.setBounds(0, 0, RW, RH);
 
     // Check for a room template for this floor theme + room type
@@ -122,7 +122,7 @@ export default class GameScene extends Phaser.Scene {
   _buildRoomFromTemplate(room, enteredFromDir, template) {
     const { WIDTH: RW, HEIGHT: RH, WALL_THICKNESS: WT, DOOR_WIDTH: DW } = CONFIG.ROOM;
     const wallColor = hexToInt(CONFIG.COLORS.WALL), floorColor = hexToInt(CONFIG.COLORS.FLOOR);
-    this.enemies = []; this.projectiles = []; this.pickups = [];
+    this.enemies = []; this.projectiles = []; this.pickups = []; this.traps = [];
     this.physics.world.setBounds(0, 0, RW, RH);
 
     const ts = template.tileset || 'tileset_gaol_1';
@@ -272,6 +272,8 @@ export default class GameScene extends Phaser.Scene {
           this.boss.sprite.setDepth(3);
           this.enemies.push(this.boss);
           this.physics.add.collider(this.boss.sprite, this.walls);
+        } else if (obj.type === 'trap') {
+          this._createTrap(obj.x, obj.y, obj.w, obj.h);
         }
       }
       // Lock the room if enemies spawned
@@ -337,13 +339,25 @@ export default class GameScene extends Phaser.Scene {
     this._transitioning = true; const nextRoom = this.currentRoom.neighbors[dir]; if (!nextRoom) return;
     if (this.player) { this.persistentHp = this.player.dead ? 0 : this.player.hp; this.persistentGodMode = this.player.godMode; if (this.player.grafts && this.persistentGrafts) { for (const slot of Object.values(SLOT)) { const part = this.player.grafts.getPart(slot); if (part) this.persistentGrafts.equip(part); else this.persistentGrafts.unequip(slot); } } }
     if (this.currentRoom && this.pickups) { this.currentRoom.droppedPickups = this.pickups.filter(p => !p.collected).map(p => { if (p instanceof HealthPotion) return { kind: 'potion', x: p.x, y: p.y }; return { kind: 'part', x: p.x, y: p.y, part: p.part }; }); }
-    for (const e of this.enemies) e.destroy(); for (const p of this.projectiles) p.destroy(); for (const p of this.pickups) p.destroy(); this.boss = null;
+    for (const e of this.enemies) e.destroy(); for (const p of this.projectiles) p.destroy(); for (const p of this.pickups) p.destroy(); for (const t of (this.traps || [])) { if (t.sprite && t.sprite.active) t.sprite.destroy(); } this.boss = null;
     this.walls.clear(true, true); this.player.destroy(); this.children.removeAll();
     this.currentRoom = nextRoom; if (!this.currentRoom.visited) this.stats.roomsVisited++; this.currentRoom.visited = true;
     this._buildRoom(nextRoom, dir);
   }
 
-  spawnProjectile(type, x, y, dirX, dirY, dmgOverride) { const p = new Projectile(this, type, x, y, dirX, dirY); if (dmgOverride != null) p.damage = dmgOverride; this.projectiles.push(p); for (const enemy of this.enemies) { if (!enemy.alive) continue; this.physics.add.overlap(p.sprite, enemy.sprite, () => { if (p.alive && enemy.alive) p.onHitEnemy(enemy); }); } if (this.walls) this.physics.add.collider(p.sprite, this.walls, () => { if (p.alive) p.onHitWall(); }); return p; }
+  spawnProjectile(type, x, y, dirX, dirY, dmgOverride) {
+    const p = new Projectile(this, type, x, y, dirX, dirY);
+    if (dmgOverride != null) p.damage = dmgOverride;
+    // Apply attack range multiplier to player projectiles — extends lifetime
+    // so projectiles travel further (range = speed × lifetime).
+    if (this.player && this.player.attackRangeMult) {
+      p.lifetime *= this.player.attackRangeMult;
+    }
+    this.projectiles.push(p);
+    for (const enemy of this.enemies) { if (!enemy.alive) continue; this.physics.add.overlap(p.sprite, enemy.sprite, () => { if (p.alive && enemy.alive) p.onHitEnemy(enemy); }); }
+    if (this.walls) this.physics.add.collider(p.sprite, this.walls, () => { if (p.alive) p.onHitWall(); });
+    return p;
+  }
   spawnEnemyProjectile(type, x, y, dirX, dirY) { const p = new Projectile(this, type, x, y, dirX, dirY); this.projectiles.push(p); if (this.player && this.player.sprite) this.physics.add.overlap(p.sprite, this.player.sprite, () => { if (p.alive && this.player && !this.player.dead) p.onHitPlayer(this.player); }); if (this.walls) this.physics.add.collider(p.sprite, this.walls, () => { if (p.alive) p.onHitWall(); }); return p; }
   onProjectileDestroyed(p) { const i = this.projectiles.indexOf(p); if (i >= 0) this.projectiles.splice(i, 1); }
 
@@ -413,6 +427,66 @@ export default class GameScene extends Phaser.Scene {
     }
   }
   onPotionCollected() { if (this.currentRoom.type === 'TREASURE' && !this.currentRoom.cleared) { this.currentRoom.cleared = true; this.events.emit('room-cleared', { room: this.currentRoom }); } }
+
+  /**
+   * Create a floor trap at the given position. Traps are hazard zones that
+   * deal damage to the player on contact, with a cooldown between damage
+   * ticks. The Skeletal Leg graft (Gaolman Leg) halves trap damage per leg;
+   * two legs negate it entirely via trapDamageMult (0.5 × 0.5 = 0.25, but
+   * we clamp to 0 if both legs are equipped — actually 0.5 × 0.5 = 0.25,
+   * so "negate" means very strong reduction; for true negation the player
+   * would need trapDamageMult = 0, which requires a special-case check).
+   *
+   * Traps render as semi-transparent orange rectangles with a dashed border
+   * so they're visually distinct from walls and floor.
+   */
+  _createTrap(x, y, w, h) {
+    const tw = w || 32, th = h || 32;
+    const cx = x + tw / 2, cy = y + th / 2;
+    const sprite = this.add.rectangle(cx, cy, tw, th, CONFIG.TRAP.COLOR, 0.35);
+    sprite.setStrokeStyle(2, CONFIG.TRAP.EDGE_COLOR, 0.8);
+    sprite.setDepth(2);  // above floor, below characters
+    this.traps.push({ sprite, x: cx, y: cy, w: tw, h: th, lastDamageAt: 0 });
+  }
+
+  /** Per-frame: check trap overlap and deal damage with cooldown. */
+  _updateTraps() {
+    if (!this.traps || this.traps.length === 0) return;
+    if (!this.player || this.player.dead) return;
+    const now = this.time.now;
+    const px = this.player.sprite.x, py = this.player.sprite.y;
+    const pHalf = CONFIG.PLAYER.SIZE / 2;
+
+    for (const trap of this.traps) {
+      // AABB overlap check between player and trap
+      const tHalfW = trap.w / 2, tHalfH = trap.h / 2;
+      const overlap = Math.abs(px - trap.x) < (tHalfW + pHalf) &&
+                      Math.abs(py - trap.y) < (tHalfH + pHalf);
+      if (!overlap) continue;
+
+      // Cooldown check — only damage once per COOLDOWN ms
+      if (now < trap.lastDamageAt + CONFIG.TRAP.COOLDOWN) continue;
+      trap.lastDamageAt = now;
+
+      // Calculate actual damage with trap damage multiplier from grafts.
+      // One Skeletal Leg: trapDamageMult = 0.5 (half damage).
+      // Two Skeletal Legs: 0.5 × 0.5 = 0.25 (treated as full negation).
+      const mult = this.player.trapDamageMult || 1;
+      if (mult <= 0.26) continue;  // two legs = fully negated
+
+      const actualDamage = Math.round(CONFIG.TRAP.DAMAGE * mult);
+      if (actualDamage <= 0) continue;
+
+      // Deal damage — no knockback from traps (it's a hazard, not a hit)
+      const tookDamage = this.player.takeDamage(actualDamage, null);
+      if (tookDamage) {
+        this.persistentHp = this.player.hp;
+        this.events.emit('player-hp-changed', { hp: this.player.hp, max: this.player.maxHp });
+        this.shake(CONFIG.JUICE.SCREEN_SHAKE.PLAYER_HIT.duration, CONFIG.JUICE.SCREEN_SHAKE.PLAYER_HIT.intensity);
+        audio.play('playerHurt');
+      }
+    }
+  }
 
   onBossKilled(boss) { const i = this.enemies.indexOf(boss); if (i >= 0) this.enemies.splice(i, 1); this.boss = null; this.bossDefeated = true; this.stats.enemiesKilled++; this.burst(boss.x, boss.y, '#dc2626', CONFIG.JUICE.PARTICLES.BOSS_DEATH); audio.play('bossDeath'); this.shake(CONFIG.JUICE.SCREEN_SHAKE.BOSS_DEATH.duration, CONFIG.JUICE.SCREEN_SHAKE.BOSS_DEATH.intensity); this.hitStop(CONFIG.JUICE.HIT_STOP.BOSS_DEATH); if (this.currentRoom.type === 'BOSS') { this.currentRoom.cleared = true; this.locked = false; this._clearLockedDoors(); } const part = rollBodyPart(); const pickup = new BodyPartPickup(this, boss.x, boss.y, part); this.pickups.push(pickup); if (this.currentRoom.droppedPickups) this.currentRoom.droppedPickups.push({ kind: 'part', x: boss.x, y: boss.y, part }); this._showMvpComplete(); }
 
@@ -502,5 +576,5 @@ export default class GameScene extends Phaser.Scene {
     }
   }
 
-  update() { if (this.paused || this.player?.dead || this.bossDefeated) return; if (this.time.now < this.hitStopUntil) return; if (this.player) { this.player.update(); const time = this.time.now; for (const enemy of this.enemies) enemy.update(this.player, time); for (const p of this.projectiles) p.update(); for (const pickup of [...this.pickups]) pickup.update(this.player); this._updateDustMotes(); const exitDir = this._checkDoorExit(); if (exitDir) this._transitionTo(exitDir); } }
+  update() { if (this.paused || this.player?.dead || this.bossDefeated) return; if (this.time.now < this.hitStopUntil) return; if (this.player) { this.player.update(); const time = this.time.now; for (const enemy of this.enemies) enemy.update(this.player, time); for (const p of this.projectiles) p.update(); for (const pickup of [...this.pickups]) pickup.update(this.player); this._updateTraps(); this._updateDustMotes(); const exitDir = this._checkDoorExit(); if (exitDir) this._transitionTo(exitDir); } }
 }

@@ -129,6 +129,45 @@ export function createShamblerHead() {
 }
 
 // ============================================================================
+// GAOLMAN GRAFTS
+// ============================================================================
+
+/** Skeletal Face (Gaolman Head) — +15% attack range for melee and ranged. */
+export function createSkeletalFace() {
+  return {
+    id: 'skeletal_face', name: 'Skeletal Face', slot: SLOT.HEAD,
+    color: '#e4e4e7', description: '+15% attack range (melee and ranged).',
+    stats: { attackRangeMult: 1.15 },
+  };
+}
+
+/** Bone Arm (Gaolman Arm) — throws a spinning bone projectile. 900ms cooldown. */
+export function createBoneArm() {
+  return {
+    id: 'bone_arm', name: 'Bone Arm', slot: SLOT.ARM_LEFT,
+    color: '#e4e4e7', description: 'Throws a spinning bone. 18 damage, 900ms cooldown.',
+    ability: {
+      cooldown: CONFIG.BONE_THROW.COOLDOWN,
+      fire(player, scene, facing) {
+        if (scene.spawnProjectile) {
+          const dmg = Math.round(CONFIG.BONE_THROW.DAMAGE * player.attackDamageMult);
+          scene.spawnProjectile('player_bone', player.sprite.x, player.sprite.y, facing.x, facing.y, dmg);
+        }
+      },
+    },
+  };
+}
+
+/** Skeletal Leg (Gaolman Leg) — halves trap damage. Two legs negate traps entirely. */
+export function createSkeletalLeg() {
+  return {
+    id: 'skeletal_leg', name: 'Skeletal Leg', slot: SLOT.LEG_LEFT,
+    color: '#e4e4e7', description: '-50% trap damage. Two legs negate traps entirely.',
+    stats: { trapDamageMult: 0.5 },
+  };
+}
+
+// ============================================================================
 // HELPERS
 // ============================================================================
 
@@ -140,6 +179,8 @@ export function createForSlot(factory, slot) {
 
 export function createDemonArmFor(slot) { return createForSlot(createDemonArm, slot); }
 export function createSpiderArmFor(slot) { return createForSlot(createSpiderArm, slot); }
+export function createBoneArmFor(slot) { return createForSlot(createBoneArm, slot); }
+export function createSkeletalLegFor(slot) { return createForSlot(createSkeletalLeg, slot); }
 
 // ============================================================================
 // ENEMY DROP TABLES — each enemy drops its own limbs
@@ -170,16 +211,12 @@ export const ENEMY_DROP_TABLES = {
     { weight: 2, factory: () => createForSlot(createShamblerLeg, SLOT.LEG_RIGHT) },
     { weight: 2, factory: () => createShamblerHead() },
   ],
-  // Placeholder: Gaolman drops fall back to the legacy global table until
-  // dedicated Gaolman grafts (arm/leg/head) are added. Replace this entry
-  // with createGaolmanArm/Leg/Head factories once those exist.
   gaolman: [
-    { weight: 1, factory: () => createForSlot(createDemonArm, SLOT.ARM_LEFT) },
-    { weight: 1, factory: () => createForSlot(createDemonArm, SLOT.ARM_RIGHT) },
-    { weight: 1, factory: () => createForSlot(createSwiftLegs, SLOT.LEG_LEFT) },
-    { weight: 1, factory: () => createForSlot(createSwiftLegs, SLOT.LEG_RIGHT) },
-    { weight: 1, factory: () => createDemonEyes() },
-    { weight: 1, factory: () => createStoneFace() },
+    { weight: 2, factory: () => createForSlot(createBoneArm, SLOT.ARM_LEFT) },
+    { weight: 2, factory: () => createForSlot(createBoneArm, SLOT.ARM_RIGHT) },
+    { weight: 2, factory: () => createForSlot(createSkeletalLeg, SLOT.LEG_LEFT) },
+    { weight: 2, factory: () => createForSlot(createSkeletalLeg, SLOT.LEG_RIGHT) },
+    { weight: 2, factory: () => createSkeletalFace() },
   ],
 };
 

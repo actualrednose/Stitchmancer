@@ -85,26 +85,32 @@ export class GraftManager {
    *   maxHpBonus        — flat HP bonus (added)
    *   moveSpeedMult     — move speed multiplier (multiplied)
    *   attackDamageMult  — attack damage multiplier (multiplied)
+   *   attackRangeMult   — attack range multiplier (multiplied) — melee arc radius + projectile lifetime
    *   damageTakenMult   — incoming damage multiplier (multiplied, lower = less damage)
+   *   trapDamageMult    — trap damage multiplier (multiplied, lower = less trap damage)
    *
-   * @returns {{maxHpBonus: number, moveSpeedMult: number, attackDamageMult: number, damageTakenMult: number}}
+   * @returns {{maxHpBonus, moveSpeedMult, attackDamageMult, attackRangeMult, damageTakenMult, trapDamageMult}}
    */
   getStatMods() {
     const mods = {
       maxHpBonus: 0,
       moveSpeedMult: 1,
       attackDamageMult: 1,
+      attackRangeMult: 1,
       damageTakenMult: 1,
+      trapDamageMult: 1,
     };
 
     for (const slot of Object.values(SLOT)) {
       const part = this.parts[slot];
       if (!part || !part.stats) continue;
 
-      if (part.stats.maxHpBonus)       mods.maxHpBonus += part.stats.maxHpBonus;
-      if (part.stats.moveSpeedMult)    mods.moveSpeedMult *= part.stats.moveSpeedMult;
-      if (part.stats.attackDamageMult) mods.attackDamageMult *= part.stats.attackDamageMult;
-      if (part.stats.damageTakenMult)  mods.damageTakenMult *= part.stats.damageTakenMult;
+      if (part.stats.maxHpBonus)        mods.maxHpBonus += part.stats.maxHpBonus;
+      if (part.stats.moveSpeedMult)     mods.moveSpeedMult *= part.stats.moveSpeedMult;
+      if (part.stats.attackDamageMult)  mods.attackDamageMult *= part.stats.attackDamageMult;
+      if (part.stats.attackRangeMult)   mods.attackRangeMult *= part.stats.attackRangeMult;
+      if (part.stats.damageTakenMult)   mods.damageTakenMult *= part.stats.damageTakenMult;
+      if (part.stats.trapDamageMult)    mods.trapDamageMult *= part.stats.trapDamageMult;
     }
 
     return mods;

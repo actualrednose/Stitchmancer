@@ -47,6 +47,17 @@ const PROJECTILE_CONFIG = {
     sprite: 'gaolman_bone',           // use a sprite instead of a circle
     rotationSpeed: CONFIG.GAOLMAN.PROJECTILE_ROTATION_SPEED,  // deg/sec
   },
+  player_bone: {
+    owner: 'player',
+    size: CONFIG.BONE_THROW.SIZE,
+    speed: CONFIG.BONE_THROW.SPEED,
+    damage: CONFIG.BONE_THROW.DAMAGE,
+    lifetime: CONFIG.BONE_THROW.LIFETIME,
+    color: CONFIG.COLORS.BONE, edgeColor: 0x52525b,
+    onHitEnemy: 'damage', onHitPlayer: null, explosion: false,
+    sprite: 'gaolman_bone',
+    rotationSpeed: CONFIG.BONE_THROW.ROTATION_SPEED,
+  },
 };
 
 export default class Projectile {

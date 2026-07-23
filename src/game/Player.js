@@ -159,7 +159,9 @@ export default class Player {
   _applyStatMods() { const mods = this.grafts.getStatMods(); const oldMaxHp = this.maxHp; this.maxHp = this.baseMaxHp + mods.maxHpBonus; if (this.maxHp > oldMaxHp) this.hp += (this.maxHp - oldMaxHp); this.hp = Math.min(this.hp, this.maxHp); if (this.scene?.events) this.scene.events.emit('player-hp-changed', { hp: this.hp, max: this.maxHp }); }
   get moveSpeed() { return CONFIG.PLAYER.MOVE_SPEED * this.grafts.getStatMods().moveSpeedMult; }
   get attackDamageMult() { return this.grafts.getStatMods().attackDamageMult; }
+  get attackRangeMult() { return this.grafts.getStatMods().attackRangeMult; }
   get damageTakenMult() { return this.grafts.getStatMods().damageTakenMult; }
+  get trapDamageMult() { return this.grafts.getStatMods().trapDamageMult; }
   _refreshGraftIndicators() {
     for (const [slot, partKey] of Object.entries(SLOT_TO_PART)) {
       const bp = this.bodyParts[partKey];
@@ -308,7 +310,7 @@ export default class Player {
       const tilt = (which === 'left' ? -1 : 1) * (CONFIG.PLAYER.ATTACK_ARC * 0.25);
       const centerAngle = this.facing.angle + tilt, halfArc = CONFIG.PLAYER.ATTACK_ARC / 2;
       const startAngle = centerAngle - halfArc, endAngle = centerAngle + halfArc;
-      const arcColor = hexToInt(CONFIG.COLORS.ATTACK), range = CONFIG.PLAYER.ATTACK_RANGE;
+      const arcColor = hexToInt(CONFIG.COLORS.ATTACK), range = CONFIG.PLAYER.ATTACK_RANGE * this.attackRangeMult;
       this.attackGfx.fillStyle(arcColor, 0.4); this.attackGfx.beginPath(); this.attackGfx.moveTo(this.sprite.x, this.sprite.y);
       this.attackGfx.arc(this.sprite.x, this.sprite.y, range, startAngle, endAngle, false); this.attackGfx.closePath(); this.attackGfx.fillPath();
       const enemies = this.scene.enemies; if (!enemies) continue;
