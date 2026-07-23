@@ -136,7 +136,7 @@ export function createShamblerHead() {
 export function createSkeletalFace() {
   return {
     id: 'skeletal_face', name: 'Skeletal Face', slot: SLOT.HEAD,
-    color: '#e4e4e7', description: '+15% attack range (melee and ranged).',
+    color: CONFIG.COLORS.GAOLMAN_GRAFT, description: '+15% attack range (melee and ranged).',
     stats: { attackRangeMult: 1.15 },
   };
 }
@@ -145,7 +145,7 @@ export function createSkeletalFace() {
 export function createBoneArm() {
   return {
     id: 'bone_arm', name: 'Bone Arm', slot: SLOT.ARM_LEFT,
-    color: '#e4e4e7', description: 'Throws a spinning bone. 18 damage, 900ms cooldown.',
+    color: CONFIG.COLORS.GAOLMAN_GRAFT, description: 'Throws a spinning bone. 18 damage, 900ms cooldown.',
     ability: {
       cooldown: CONFIG.BONE_THROW.COOLDOWN,
       fire(player, scene, facing) {
@@ -162,7 +162,7 @@ export function createBoneArm() {
 export function createSkeletalLeg() {
   return {
     id: 'skeletal_leg', name: 'Skeletal Leg', slot: SLOT.LEG_LEFT,
-    color: '#e4e4e7', description: '-50% trap damage. Two legs negate traps entirely.',
+    color: CONFIG.COLORS.GAOLMAN_GRAFT, description: '-50% trap damage. Two legs negate traps entirely.',
     stats: { trapDamageMult: 0.5 },
   };
 }
