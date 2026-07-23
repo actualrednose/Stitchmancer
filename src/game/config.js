@@ -28,6 +28,10 @@ export const CONFIG = {
     ZIGZAG_INTERVAL: 600,   // ms between zig-zag direction changes
     ZIGZAG_AMPLITUDE: 0.8,  // how much sideways movement (0=none, 1=full perpendicular)
     SPRITE_SCALE: 1.8,      // 18x36 sprite * 1.8 = 32x65 rendered
+    WALK_LEAN: {
+      MAX_DEG: 12,          // max lean angle in degrees (±12° into movement direction)
+      SMOOTH: 0.12,         // exponential smoothing factor (0=instant, 1=never move)
+    },
   },
   GAOLMAN: {
     SIZE: 36,

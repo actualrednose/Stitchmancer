@@ -68,6 +68,10 @@ export default class Shambler extends Enemy {
     // Face left by default (sprite art faces left)
     this._facingDir = -1;
 
+    // Velocity-aligned lean state — smoothed tilt in the direction of
+    // horizontal movement, added on top of the base walk wobble.
+    this._leanRotation = 0;
+
     this.enemyType = 'shambler';
   }
 
@@ -186,6 +190,45 @@ export default class Shambler extends Enemy {
       this._facingDir = newFacing;
       this.sprite.setFlipX(newFacing > 0);
     }
+  }
+
+  /**
+   * Override walk animation: base sine wobble (from Enemy) + a velocity-aligned
+   * lean that tilts the Shambler into its horizontal movement direction.
+   *
+   * The lean is smoothed exponentially toward a target proportional to vx, so
+   * it eases in when starting to move and eases out when stopping — no snap.
+   * Target is clamped to ±MAX_DEG so knockback/leap velocities don't cause
+   * extreme tilting. Combined with the ±20° wobble, the sprite can reach ~±32°
+   * at peak, giving the Shambler a lurching, off-balance gait.
+   */
+  _updateWalkAnimation() {
+    // Compute base wobble — sets this._walkRotation and calls setRotation
+    super._updateWalkAnimation();
+
+    const body = this.sprite.body;
+    if (!body) return;
+
+    const cfg = CONFIG.SHAMBLER.WALK_LEAN;
+    const maxLean = cfg.MAX_DEG * Math.PI / 180;
+
+    // Target lean proportional to horizontal velocity, clamped to ±maxLean.
+    // Sign works out naturally: vx > 0 (moving right) → positive rotation
+    // (lean right); vx < 0 (moving left) → negative rotation (lean left).
+    // This composes correctly with setFlipX because rotation is in screen
+    // space and the sprite always faces its horizontal movement direction.
+    const rawLean = (body.velocity.x / this.baseMoveSpeed) * maxLean;
+    const targetLean = Math.max(-maxLean, Math.min(maxLean, rawLean));
+
+    // Exponential smoothing toward target (frame-rate dependent but cheap;
+    // at 60fps, SMOOTH=0.12 reaches ~95% of target in ~24 frames ≈ 400ms)
+    this._leanRotation += (targetLean - this._leanRotation) * cfg.SMOOTH;
+
+    // Snap to zero when very small to avoid floating-point drift
+    if (Math.abs(this._leanRotation) < 0.001) this._leanRotation = 0;
+
+    // Apply combined rotation (wobble + lean)
+    this.sprite.setRotation(this._walkRotation + this._leanRotation);
   }
 
   /** Override _refreshColor to use tint instead of fillStyle (sprite, not circle). */
