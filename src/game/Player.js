@@ -89,6 +89,11 @@ export default class Player {
   isAttacking(which) { const now = this.scene.time.now; if (which) return now < this.arms[which].attackActiveUntil; return now < this.arms.left.attackActiveUntil || now < this.arms.right.attackActiveUntil; }
   tryAttack(which) {
     if (this.dead || this._destroyed) return; const arm = this.arms[which]; if (!arm) return; const now = this.scene.time.now;
+    // Clear per-swing heal state so it only applies during the swing that
+    // set it (Shambler Arm). Without this, _healOnHit stays true forever
+    // after one Shambler Arm use and leaks into subsequent swings from other
+    // arm grafts. The Shambler Arm ability.fire() re-sets it below.
+    this._healOnHit = false; this._healOnHitAmount = 0;
     const ability = this.grafts.getArmAbility(which);
     if (ability) {
       if (now - arm.lastAttackAt < ability.cooldown) return;
