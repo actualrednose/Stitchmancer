@@ -86,6 +86,7 @@ export default class BodyPartPickup {
 
   _collect(which) {
     if (this.collected) return;
+    if (this.scene.paused) return;
     const player = this.scene.player;
     if (!player) return;
     const dist = Math.hypot(this.sprite.x - player.sprite.x, this.sprite.y - player.sprite.y);

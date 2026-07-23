@@ -88,7 +88,9 @@ export default class Player {
   get x() { return this.sprite.x; } get y() { return this.sprite.y; }
   isAttacking(which) { const now = this.scene.time.now; if (which) return now < this.arms[which].attackActiveUntil; return now < this.arms.left.attackActiveUntil || now < this.arms.right.attackActiveUntil; }
   tryAttack(which) {
-    if (this.dead || this._destroyed) return; const arm = this.arms[which]; if (!arm) return; const now = this.scene.time.now;
+    if (this.dead || this._destroyed) return;
+    if (this.scene.paused) return;
+    const arm = this.arms[which]; if (!arm) return; const now = this.scene.time.now;
     // Clear per-swing heal state so it only applies during the swing that
     // set it (Shambler Arm). Without this, _healOnHit stays true forever
     // after one Shambler Arm use and leaks into subsequent swings from other
@@ -108,6 +110,7 @@ export default class Player {
   /** Shambler Leg leap — dash in facing direction. */
   _tryLeap(which) {
     if (this.dead || this._destroyed) return;
+    if (this.scene.paused) return;
     const slot = which === 'left' ? SLOT.LEG_LEFT : SLOT.LEG_RIGHT;
     const leg = this.grafts.getPart(slot);
     if (!leg || !leg.leap) return;
@@ -123,6 +126,7 @@ export default class Player {
   /** Shambler Head consume — eat a nearby dropped graft for HP. */
   _tryConsume() {
     if (this.dead || this._destroyed) return;
+    if (this.scene.paused) return;
     const head = this.grafts.getPart(SLOT.HEAD);
     if (!head || !head.consume) return;
     if (this.hp >= this.maxHp) return;
