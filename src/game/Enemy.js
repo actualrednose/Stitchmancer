@@ -48,6 +48,12 @@ export default class Enemy {
     // Slow effect state
     this._slowUntil = 0;
     this._slowFactor = 1;
+
+    // Walk wobble animation state — sprites rotate back and forth ±MAX_ANGLE_DEG
+    // using a sine curve when moving. Phase is randomized per-enemy so multiple
+    // enemies in a room don't wobble in sync.
+    this._walkPhase = Math.random() * Math.PI * 2;
+    this._walkRotation = 0;
   }
 
   get x() { return this.sprite.x; }
@@ -134,6 +140,53 @@ export default class Enemy {
 
     // Subclass AI
     this.updateAI(player, time);
+
+    // Walk wobble animation (after AI sets velocity for this frame)
+    this._updateWalkAnimation();
+  }
+
+  /**
+   * Walk wobble: rotate the sprite back and forth ±MAX_ANGLE_DEG using a sine
+   * curve when the enemy is moving. Sine is used because its derivative (cos)
+   * is zero at the peaks, so the sprite smoothly decelerates to a stop at each
+   * extreme and reverses — no jerk. A linear/triangle wave would snap at the
+   * peaks and look jerky.
+   *
+   * Cycle speed scales with movement speed (faster move = faster wobble),
+   * capped by SPEED_CAP so knockback/leap doesn't cause absurd spinning.
+   * When the enemy stops, rotation damps exponentially back to 0.
+   *
+   * Skipped for bosses — their sprite is a large circle, so rotation is
+   * invisible and would just waste CPU.
+   */
+  _updateWalkAnimation() {
+    if (this.isBoss) return;
+
+    const body = this.sprite.body;
+    if (!body) return;
+
+    const speed = Math.hypot(body.velocity.x, body.velocity.y);
+    const cfg = CONFIG.ENEMY_WALK;
+    const maxAngle = cfg.MAX_ANGLE_DEG * Math.PI / 180;
+
+    if (speed > cfg.MIN_MOVE_SPEED) {
+      // Scale cycle speed with movement speed, capped to avoid absurd wobble
+      // during knockback or leaps.
+      const speedRatio = Math.min(speed / this.baseMoveSpeed, cfg.SPEED_CAP);
+      const cycleSpeed = cfg.CYCLE_SPEED * speedRatio;
+      const dt = this.scene.game.loop.delta / 1000;
+      this._walkPhase += dt * cycleSpeed;
+      this._walkRotation = maxAngle * Math.sin(this._walkPhase);
+    } else {
+      // Dampen rotation back to 0 when not moving (smooth settle, no snap)
+      this._walkRotation *= cfg.DAMP;
+      if (Math.abs(this._walkRotation) < 0.001) {
+        this._walkRotation = 0;
+        this._walkPhase = 0;
+      }
+    }
+
+    this.sprite.setRotation(this._walkRotation);
   }
 
   /** Restore color based on state (slowed = blue tint, normal = original). */
