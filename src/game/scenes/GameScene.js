@@ -347,7 +347,71 @@ export default class GameScene extends Phaser.Scene {
   spawnEnemyProjectile(type, x, y, dirX, dirY) { const p = new Projectile(this, type, x, y, dirX, dirY); this.projectiles.push(p); if (this.player && this.player.sprite) this.physics.add.overlap(p.sprite, this.player.sprite, () => { if (p.alive && this.player && !this.player.dead) p.onHitPlayer(this.player); }); if (this.walls) this.physics.add.collider(p.sprite, this.walls, () => { if (p.alive) p.onHitWall(); }); return p; }
   onProjectileDestroyed(p) { const i = this.projectiles.indexOf(p); if (i >= 0) this.projectiles.splice(i, 1); }
 
-  onEnemyKilled(enemy) { const i = this.enemies.indexOf(enemy); if (i >= 0) this.enemies.splice(i, 1); this.stats.enemiesKilled++; const ib = enemy.isBoss; if (ib) { this.burst(enemy.x, enemy.y, '#dc2626', CONFIG.JUICE.PARTICLES.BOSS_DEATH); audio.play('bossDeath'); this.shake(CONFIG.JUICE.SCREEN_SHAKE.BOSS_DEATH.duration, CONFIG.JUICE.SCREEN_SHAKE.BOSS_DEATH.intensity); this.hitStop(CONFIG.JUICE.HIT_STOP.BOSS_DEATH); } else { this.burst(enemy.x, enemy.y, enemy.color || '#f87171', CONFIG.JUICE.PARTICLES.ENEMY_DEATH); audio.play('enemyDeath'); this.hitStop(CONFIG.JUICE.HIT_STOP.MELEE_KILL); } const PITY_THRESHOLD = 6; if (this.consecutiveNonDropKills === undefined) this.consecutiveNonDropKills = 0; const isPity = this.consecutiveNonDropKills >= PITY_THRESHOLD; if (isPity || Math.random() < CONFIG.CRAWLER.DROP_CHANCE) { const part = enemy.enemyType ? rollEnemyDrop(enemy.enemyType) : rollBodyPart(); console.log(`[drop] ${enemy.enemyType || 'unknown'} -> ${part.id}${isPity ? ' (pity)' : ''}`); this.consecutiveNonDropKills = 0; const pickup = new BodyPartPickup(this, enemy.x, enemy.y, part); this.pickups.push(pickup); if (this.currentRoom.droppedPickups) this.currentRoom.droppedPickups.push({ kind: 'part', x: enemy.x, y: enemy.y, part }); } else { this.consecutiveNonDropKills++; console.log(`[drop] ${enemy.enemyType || 'unknown'} -> (no drop, ${this.consecutiveNonDropKills}/${PITY_THRESHOLD} to pity)`); } if (this.enemies.length === 0 && !this.currentRoom.cleared) { this.currentRoom.cleared = true; this.locked = false; this._clearLockedDoors(); audio.play('doorOpen'); this.events.emit('room-cleared', { room: this.currentRoom }); } }
+  onEnemyKilled(enemy) {
+    // Remove from the live enemies array and bump stats.
+    const i = this.enemies.indexOf(enemy);
+    if (i >= 0) this.enemies.splice(i, 1);
+    this.stats.enemiesKilled++;
+
+    this._playEnemyDeathEffects(enemy);
+    this._rollEnemyDrop(enemy);
+    this._checkRoomCleared();
+  }
+
+  /** Spawn death particles, SFX, screen shake, and hit-stop for a killed enemy. */
+  _playEnemyDeathEffects(enemy) {
+    if (enemy.isBoss) {
+      this.burst(enemy.x, enemy.y, '#dc2626', CONFIG.JUICE.PARTICLES.BOSS_DEATH);
+      audio.play('bossDeath');
+      this.shake(CONFIG.JUICE.SCREEN_SHAKE.BOSS_DEATH.duration, CONFIG.JUICE.SCREEN_SHAKE.BOSS_DEATH.intensity);
+      this.hitStop(CONFIG.JUICE.HIT_STOP.BOSS_DEATH);
+    } else {
+      this.burst(enemy.x, enemy.y, enemy.color || '#f87171', CONFIG.JUICE.PARTICLES.ENEMY_DEATH);
+      audio.play('enemyDeath');
+      this.hitStop(CONFIG.JUICE.HIT_STOP.MELEE_KILL);
+    }
+  }
+
+  /**
+   * Roll whether the killed enemy drops a body-part graft, using the pity
+   * system to guarantee a drop after PITY_THRESHOLD consecutive non-drops.
+   * Spawns a BodyPartPickup at the enemy's position and records it in the
+   * room's persistent droppedPickups list so it survives room transitions.
+   */
+  _rollEnemyDrop(enemy) {
+    const PITY_THRESHOLD = 6;
+    if (this.consecutiveNonDropKills === undefined) this.consecutiveNonDropKills = 0;
+    const isPity = this.consecutiveNonDropKills >= PITY_THRESHOLD;
+
+    if (isPity || Math.random() < CONFIG.CRAWLER.DROP_CHANCE) {
+      const part = enemy.enemyType ? rollEnemyDrop(enemy.enemyType) : rollBodyPart();
+      console.log(`[drop] ${enemy.enemyType || 'unknown'} -> ${part.id}${isPity ? ' (pity)' : ''}`);
+      this.consecutiveNonDropKills = 0;
+      const pickup = new BodyPartPickup(this, enemy.x, enemy.y, part);
+      this.pickups.push(pickup);
+      if (this.currentRoom.droppedPickups) {
+        this.currentRoom.droppedPickups.push({ kind: 'part', x: enemy.x, y: enemy.y, part });
+      }
+    } else {
+      this.consecutiveNonDropKills++;
+      console.log(`[drop] ${enemy.enemyType || 'unknown'} -> (no drop, ${this.consecutiveNonDropKills}/${PITY_THRESHOLD} to pity)`);
+    }
+  }
+
+  /**
+   * If the last enemy in the room has been killed, mark the room cleared,
+   * unlock the doors, and emit the room-cleared event. Called after every
+   * enemy death.
+   */
+  _checkRoomCleared() {
+    if (this.enemies.length === 0 && !this.currentRoom.cleared) {
+      this.currentRoom.cleared = true;
+      this.locked = false;
+      this._clearLockedDoors();
+      audio.play('doorOpen');
+      this.events.emit('room-cleared', { room: this.currentRoom });
+    }
+  }
   onPotionCollected() { if (this.currentRoom.type === 'TREASURE' && !this.currentRoom.cleared) { this.currentRoom.cleared = true; this.events.emit('room-cleared', { room: this.currentRoom }); } }
 
   onBossKilled(boss) { const i = this.enemies.indexOf(boss); if (i >= 0) this.enemies.splice(i, 1); this.boss = null; this.bossDefeated = true; this.stats.enemiesKilled++; this.burst(boss.x, boss.y, '#dc2626', CONFIG.JUICE.PARTICLES.BOSS_DEATH); audio.play('bossDeath'); this.shake(CONFIG.JUICE.SCREEN_SHAKE.BOSS_DEATH.duration, CONFIG.JUICE.SCREEN_SHAKE.BOSS_DEATH.intensity); this.hitStop(CONFIG.JUICE.HIT_STOP.BOSS_DEATH); if (this.currentRoom.type === 'BOSS') { this.currentRoom.cleared = true; this.locked = false; this._clearLockedDoors(); } const part = rollBodyPart(); const pickup = new BodyPartPickup(this, boss.x, boss.y, part); this.pickups.push(pickup); if (this.currentRoom.droppedPickups) this.currentRoom.droppedPickups.push({ kind: 'part', x: boss.x, y: boss.y, part }); this._showMvpComplete(); }
