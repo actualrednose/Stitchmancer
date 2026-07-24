@@ -69,6 +69,7 @@ export default class EditorScene extends Phaser.Scene {
     this.load.image('player-arm', `${bp}/sprites/player/default-arm.png`);
     this.load.image('player-leg', `${bp}/sprites/player/default-leg.png`);
     this.load.image('shambler', `${bp}/sprites/enemies/shambler.png`);
+    this.load.image('gaolman', `${bp}/Enemy%20Sprites/Gaolman.png`);
     for (const theme of FLOOR_THEMES) {
       const t = theme.toLowerCase();
       for (let n = 1; n <= MAX_TILESETS_PER_FLOOR; n++) {
@@ -92,6 +93,7 @@ export default class EditorScene extends Phaser.Scene {
     this.floorThemeIndex = 0;     // default Gaol
     this.spawnerCount = 2;
     this.openCategory = null;     // which dropdown panel is open
+    this.openBottomDropdown = null; // 'floor' | 'room' | null — which bottom bar dropdown is open
     this.confirmAction = null;
     this.testing = false;
     this._isDragging = false;
@@ -106,6 +108,7 @@ export default class EditorScene extends Phaser.Scene {
     // --- Build the UI ---
     this._drawGrid();
     this._drawEdgeTiles();
+    this._redrawTiles();  // render default floor tiles immediately
     this._drawTopBar();
     this._drawBottomBar();
     this._setupInput();
@@ -305,6 +308,7 @@ export default class EditorScene extends Phaser.Scene {
     const w = opts.w || ICON_SIZE;
     const h = opts.h || ICON_SIZE;
     const isSquare = opts.shape === 'square';
+    const spriteKey = opts.sprite || null;
 
     // Icon background
     const rect = this.add.rectangle(x + w / 2, y + h / 2, w, h,
@@ -313,19 +317,27 @@ export default class EditorScene extends Phaser.Scene {
     rect.setDepth(151);
     this.panelElements.push(rect);
 
-    // Shape preview (diamond or square)
+    // Preview: sprite, square, diamond, or circle
     const shapeColor = hexToInt(color);
-    if (isSquare) {
-      const sq = this.add.rectangle(x + w / 2, y + h / 2 - 8, 24, 24, shapeColor, 0.9);
+    const previewY = y + h / 2 - 8;
+    if (spriteKey && this.textures.exists(spriteKey)) {
+      // Show actual enemy sprite, scaled to fit ~32px
+      const sprite = this.add.image(x + w / 2, previewY, spriteKey);
+      const scale = Math.min(32 / sprite.width, 36 / sprite.height);
+      sprite.setScale(scale);
+      sprite.setDepth(152);
+      this.panelElements.push(sprite);
+    } else if (isSquare) {
+      const sq = this.add.rectangle(x + w / 2, previewY, 24, 24, shapeColor, 0.9);
       sq.setStrokeStyle(2, 0x0a0a0c);
       sq.setDepth(152);
       this.panelElements.push(sq);
     } else {
-      const dia = this.add.rectangle(x + w / 2, y + h / 2 - 8, 24, 24, shapeColor, 0.9);
-      dia.setRotation(Math.PI / 4);
-      dia.setStrokeStyle(2, 0x0a0a0c);
-      dia.setDepth(152);
-      this.panelElements.push(dia);
+      // Circle for circle-based enemies (Crawler, Shade, Boss)
+      const circ = this.add.circle(x + w / 2, previewY, 13, shapeColor, 0.9);
+      circ.setStrokeStyle(2, 0x0a0a0c);
+      circ.setDepth(152);
+      this.panelElements.push(circ);
     }
 
     // Label
@@ -377,7 +389,7 @@ export default class EditorScene extends Phaser.Scene {
         this.selectedEnemy = m.enemy;
         this._drawPanel();
         this._drawBottomBar();
-      });
+      }, { sprite: m.sprite });
     }
   }
 
@@ -501,33 +513,13 @@ export default class EditorScene extends Phaser.Scene {
 
   _drawSettingsPanel() {
     const panelW = 280;
-    const panelH = 200;
+    const panelH = 90;
     const { contentX, contentY } = this._panelBackground(panelW, panelH);
-
-    // Floor theme dropdown
-    this._drawDropdown(contentX, contentY, 'Floor Theme', FLOOR_THEMES[this.floorThemeIndex],
-      FLOOR_THEMES, (idx) => {
-        this.floorThemeIndex = idx;
-        this._tilesetIndex = 0;
-        this._refreshTilesets();
-        this._drawEdgeTiles();
-        this._redrawTiles();
-        this._closeCategory();  // settings closes on select
-        this._drawBottomBar();
-      });
-
-    // Room type dropdown
-    this._drawDropdown(contentX, contentY + 70, 'Room Type', ROOM_TYPES[this.roomTypeIndex],
-      ROOM_TYPES, (idx) => {
-        this.roomTypeIndex = idx;
-        this._closeCategory();  // settings closes on select
-        this._drawBottomBar();
-      });
 
     // Tileset selector (only if multiple available)
     if (this._availableTilesets.length > 1) {
       const tilesetOptions = this._availableTilesets.map((k, i) => `Tileset ${i + 1}`);
-      this._drawDropdown(contentX, contentY + 140, 'Tileset', tilesetOptions[this._tilesetIndex],
+      this._drawDropdown(contentX, contentY, 'Tileset', tilesetOptions[this._tilesetIndex],
         tilesetOptions, (idx) => {
           this._tilesetIndex = idx;
           this._drawEdgeTiles();
@@ -535,6 +527,12 @@ export default class EditorScene extends Phaser.Scene {
           this._closeCategory();  // settings closes on select
           this._drawBottomBar();
         });
+    } else {
+      // Only one tileset — show a label
+      const text = this.add.text(contentX, contentY, `Tileset: ${this._availableTilesets[0] || 'none'} (1/1)`, {
+        fontFamily: 'Courier New, monospace', fontSize: '11px', color: '#a1a1aa',
+      }).setDepth(151);
+      this.panelElements.push(text);
     }
   }
 
@@ -680,36 +678,124 @@ export default class EditorScene extends Phaser.Scene {
   _drawBottomBar() {
     if (this.bottomBarElements) this.bottomBarElements.forEach(e => e.destroy());
     this.bottomBarElements = [];
+    this._bottomBarHitAreas = [];
 
     const y = ROOM_H - BOTTOM_BAR_H / 2;
     const bg = this.add.rectangle(ROOM_W / 2, y, ROOM_W, BOTTOM_BAR_H, 0x000000, 0.85);
     bg.setDepth(100);
     this.bottomBarElements.push(bg);
 
+    // --- Left corner: floor theme dropdown ---
+    this._drawBottomDropdown(10, y, 'Floor', FLOOR_THEMES[this.floorThemeIndex],
+      FLOOR_THEMES, (idx) => {
+        this.floorThemeIndex = idx;
+        this._tilesetIndex = 0;
+        this._refreshTilesets();
+        this._drawEdgeTiles();
+        this._redrawTiles();
+        this.openBottomDropdown = null;
+        this._drawBottomBar();
+      }, 'floor');
+
+    // --- Right corner: room type dropdown ---
+    this._drawBottomDropdown(ROOM_W - 190, y, 'Room', ROOM_TYPES[this.roomTypeIndex],
+      ROOM_TYPES, (idx) => {
+        this.roomTypeIndex = idx;
+        this.openBottomDropdown = null;
+        this._drawBottomBar();
+      }, 'room');
+
+    // --- Center: current selection info ---
     let info = 'Nothing selected';
     if (this.selectedType === 'spawner' && this.selectedEnemy) {
       const m = MONSTERS.find(x => x.enemy === this.selectedEnemy);
-      info = `Monster: ${m?.label || this.selectedEnemy} × ${this.spawnerCount}`;
+      info = `${m?.label || this.selectedEnemy} × ${this.spawnerCount}`;
     } else if (this.selectedType === 'item') {
-      info = `Item: ${ITEMS[0]?.label || 'Health Potion'}`;
+      info = `${ITEMS[0]?.label || 'Health Potion'}`;
     } else if (this.selectedType === 'tile') {
-      info = `Tile #${this.selectedTile} (layer: ${this.tileLayer_mode})`;
+      info = `Tile #${this.selectedTile} (${this.tileLayer_mode})`;
     } else if (this.selectedType) {
       const obj = OBJECTS.find(o => o.type === this.selectedType);
-      info = `Object: ${obj?.label || this.selectedType}`;
+      info = obj?.label || this.selectedType;
     }
-    const roomInfo = `Floor: ${FLOOR_THEMES[this.floorThemeIndex]} | Room: ${ROOM_TYPES[this.roomTypeIndex]} | Tileset: ${this._tilesetIndex + 1}/${this._availableTilesets.length}`;
 
-    const text = this.add.text(10, y - 6, `${info}    |    ${roomInfo}`, {
+    const text = this.add.text(ROOM_W / 2, y, info, {
       fontFamily: 'Courier New, monospace', fontSize: '11px', color: '#a1a1aa',
-    }).setOrigin(0, 0.5).setDepth(101);
+    }).setOrigin(0.5).setDepth(101);
     this.bottomBarElements.push(text);
+  }
 
-    const hint = this.add.text(ROOM_W - 10, y - 6,
-      'L-click: place  R-click: delete  1-5: category  V: test  ESC: menu', {
-        fontFamily: 'Courier New, monospace', fontSize: '10px', color: '#52525b',
-      }).setOrigin(1, 0.5).setDepth(101);
-    this.bottomBarElements.push(hint);
+  /**
+   * Draw a dropdown in the bottom bar. Clicking opens a list of options
+   * that appears above the bar (since the bar is at the bottom of screen).
+   * Only one bottom dropdown can be open at a time.
+   */
+  _drawBottomDropdown(x, y, label, currentValue, options, onSelect, dropdownId) {
+    const w = 180, h = 22;
+    const isOpen = this.openBottomDropdown === dropdownId;
+
+    // Label
+    const labelText = this.add.text(x, y - 6, label, {
+      fontFamily: 'Courier New, monospace', fontSize: '9px', color: '#71717a',
+    }).setOrigin(0, 0.5).setDepth(101);
+    this.bottomBarElements.push(labelText);
+
+    // Value button
+    const bx = x, by = y + 6;
+    const rect = this.add.rectangle(bx + w / 2, by, w, h - 4,
+      isOpen ? 0x3f3f46 : 0x27272a, 0.9);
+    rect.setStrokeStyle(1, isOpen ? 0xa78bfa : 0x52525b);
+    rect.setDepth(101);
+    this.bottomBarElements.push(rect);
+
+    const valueText = this.add.text(bx + 8, by, currentValue, {
+      fontFamily: 'Courier New, monospace', fontSize: '11px', color: '#e4e4e7',
+    }).setOrigin(0, 0.5).setDepth(102);
+    this.bottomBarElements.push(valueText);
+
+    const arrowText = this.add.text(bx + w - 8, by, isOpen ? '▲' : '▼', {
+      fontFamily: 'Courier New, monospace', fontSize: '10px', color: '#a1a1aa',
+    }).setOrigin(1, 0.5).setDepth(102);
+    this.bottomBarElements.push(arrowText);
+
+    // Main hit area
+    const mainHit = this.add.zone(bx + w / 2, by, w, h).setInteractive({ useHandCursor: true });
+    mainHit.setDepth(103);
+    mainHit.on('pointerdown', (p) => {
+      this.openBottomDropdown = isOpen ? null : dropdownId;
+      this._drawBottomBar();
+      p.event.stopPropagation();
+    });
+    this.bottomBarElements.push(mainHit);
+    this._bottomBarHitAreas.push({ x: bx, y: by - h / 2, w, h });
+
+    // Options (rendered above the bar, since the bar is at the bottom)
+    if (isOpen) {
+      for (let i = 0; i < options.length; i++) {
+        const oy = by - h - 4 - (options.length - i) * (h + 2);
+        const obg = this.add.rectangle(bx + w / 2, oy, w, h - 4, 0x1a1a20, 0.97);
+        obg.setStrokeStyle(1, 0x3f3f46);
+        obg.setDepth(104);
+        this.bottomBarElements.push(obg);
+
+        const otext = this.add.text(bx + 8, oy, options[i], {
+          fontFamily: 'Courier New, monospace', fontSize: '11px',
+          color: options[i] === currentValue ? '#facc15' : '#e4e4e7',
+        }).setOrigin(0, 0.5).setDepth(105);
+        this.bottomBarElements.push(otext);
+
+        const ohit = this.add.zone(bx + w / 2, oy, w, h).setInteractive({ useHandCursor: true });
+        ohit.setDepth(106);
+        ohit.on('pointerdown', (p) => {
+          onSelect(i);
+          p.event.stopPropagation();
+        });
+        ohit.on('pointerover', () => { obg.setFillStyle(0x3f3f46, 0.97); });
+        ohit.on('pointerout',  () => { obg.setFillStyle(0x1a1a20, 0.97); });
+        this.bottomBarElements.push(ohit);
+        this._bottomBarHitAreas.push({ x: bx, y: oy - h / 2, w, h });
+      }
+    }
   }
 
   // ===========================================================================
@@ -726,7 +812,17 @@ export default class EditorScene extends Phaser.Scene {
       // Check if click is inside any panel hit area (panel stays open)
       if (this._isInPanelHitArea(pointer.x, pointer.y)) return;
 
-      // If a panel is open and click is outside it, close the panel
+      // Check if click is inside any bottom bar hit area (dropdown stays open)
+      if (this._isInBottomBarHitArea(pointer.x, pointer.y)) return;
+
+      // If a bottom dropdown is open and click is outside it, close the dropdown
+      if (this.openBottomDropdown !== null) {
+        this.openBottomDropdown = null;
+        this._drawBottomBar();
+        return;
+      }
+
+      // If a category panel is open and click is outside it, close the panel
       if (this.openCategory !== null) {
         this._closeCategory();
         return;
@@ -807,6 +903,7 @@ export default class EditorScene extends Phaser.Scene {
     this.input.keyboard.on('keydown-ESC', () => {
       if (this.confirmAction) { this.confirmAction = null; this._drawConfirmOverlay(); return; }
       if (this.testing) { this._stopTest(); return; }
+      if (this.openBottomDropdown !== null) { this.openBottomDropdown = null; this._drawBottomBar(); return; }
       if (this.openCategory !== null) { this._closeCategory(); return; }
       this._confirmMenu();
     });
@@ -815,6 +912,14 @@ export default class EditorScene extends Phaser.Scene {
   _isInPanelHitArea(x, y) {
     if (!this._panelHitAreas) return false;
     for (const a of this._panelHitAreas) {
+      if (x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h) return true;
+    }
+    return false;
+  }
+
+  _isInBottomBarHitArea(x, y) {
+    if (!this._bottomBarHitAreas) return false;
+    for (const a of this._bottomBarHitAreas) {
       if (x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h) return true;
     }
     return false;
@@ -1107,6 +1212,7 @@ export default class EditorScene extends Phaser.Scene {
   _startTest() {
     this.testing = true;
     this._closeCategory();
+    this.openBottomDropdown = null;
     this.gridGfx.setVisible(false);
     if (this.objectGfx) this.objectGfx.setVisible(false);
     if (this.topBarElements) this.topBarElements.forEach(e => e.setVisible(false));

@@ -39,6 +39,7 @@ export const MONSTERS = _monsterClasses
     enemy: C.EDITOR_META.enemyType,
     label: C.EDITOR_META.label,
     color: C.EDITOR_META.color,
+    sprite: C.EDITOR_META.sprite || null,  // sprite texture key, or null for circle-based enemies
     Class: C,
   }));
 
