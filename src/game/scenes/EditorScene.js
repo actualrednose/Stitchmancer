@@ -1,28 +1,24 @@
 /**
- * EditorScene — visual room layout editor with tileset support.
+ * EditorScene — visual room layout editor with mouse-driven dropdown UI.
  *
- * Features:
- *   - Grid-based placement (32px grid, 16px tiles scaled 2x)
- *   - Object types: wall, spawner, item, boss, prop, trap
- *   - Tile painting: select a tile from the tileset palette and paint it
- *   - Floor theme selection (Gaol, etc.)
- *   - Room type selection (STARTER, ENEMY, EMPTY, TREASURE, BOSS)
- *   - Left-click drag to place, right-click drag to delete
- *   - Test play mode (V)
- *   - JSON export (X) with tiles + objects + floorTheme
- *   - Confirmation prompts for clear (C) and menu (ESC)
+ * Design (Mario Maker-inspired):
+ *   - Top bar with category buttons (Monsters, Items, Objects, Tiles, Settings)
+ *     plus action buttons (Test, Export, Import, Clear, Menu).
+ *   - Clicking a category opens a dropdown panel with selectable icons.
+ *   - Click outside a panel to close it.
+ *   - Left-click on canvas to place, right-click to delete, drag to paint.
+ *   - Settings category has its own dropdown that closes on select (unlike
+ *     other dropdowns which stay open until you click outside).
  *
- * Controls:
- *   1-6   : select object type
- *   7     : toggle tile paint mode
- *   Q/E   : cycle spawner enemy / cycle selected tile
- *   [ ]   : spawner count / (in tile mode) prev/next tile
- *   T     : cycle room type
- *   F     : cycle floor theme
- *   C     : clear all (confirm)
- *   X     : export JSON
- *   V     : test play
- *   ESC   : menu (confirm) / exit test / cancel confirm
+ * Content (monsters, items, objects) is auto-discovered from
+ * src/game/data/entityRegistry.js. Adding a new entity to the game
+ * automatically makes it available in the editor — no editor changes
+ * required.
+ *
+ * Keyboard shortcuts (minimal):
+ *   1-5 : quick-select category
+ *   V   : test play
+ *   ESC : menu / exit test / close panel
  */
 
 import Phaser from '../phaserg.js';
@@ -33,41 +29,46 @@ import Shambler from '../Shambler.js';
 import Boss from '../Boss.js';
 import HealthPotion from '../HealthPotion.js';
 import Player from '../Player.js';
+import { MONSTERS, ITEMS, OBJECTS } from '../data/entityRegistry.js';
 
 const GRID = 32, ROOM_W = 1280, ROOM_H = 720;
-const TILE_SIZE = 18;       // source tile size in tileset PNG
-const TILE_SCALE = 32 / 18; // 18 * (32/18) = 32 = GRID
-const TILESET_COLS = 8;     // tiles per row in the tileset
-const TILESET_ROWS = 8;     // tiles per col
-const MAX_TILE_ID = TILESET_COLS * TILESET_ROWS - 1; // 63
-const MAX_TILESETS_PER_FLOOR = 5; // try loading tileset_{theme}_1 through _5
-const DEFAULT_FLOOR_TILE = 16;    // tile 17 (0-indexed) — auto-placed on all non-edge cells
-
-const PALETTE = [
-  { key: 'wall',    label: '1: Wall',    color: '#3f3f46', desc: 'Collidable barrier' },
-  { key: 'spawner', label: '2: Spawner', color: '#f87171', desc: 'Enemy spawn point' },
-  { key: 'item',    label: '3: Item',    color: '#22c55e', desc: 'Health potion' },
-  { key: 'boss',    label: '4: Boss',    color: '#dc2626', desc: 'Boss spawn point' },
-  { key: 'prop',    label: '5: Prop',    color: '#a8a29e', desc: 'Decorative element' },
-  { key: 'trap',    label: '6: Trap',    color: '#fb923c', desc: 'Damage hazard zone' },
-];
+const TILE_SIZE = 18;
+const TILE_SCALE = 32 / 18;
+const TILESET_COLS = 8;
+const MAX_TILE_ID = TILESET_COLS * TILESET_COLS - 1; // 63
+const MAX_TILESETS_PER_FLOOR = 5;
+const DEFAULT_FLOOR_TILE = 16;
 
 const ROOM_TYPES = ['STARTER', 'ENEMY', 'EMPTY', 'TREASURE', 'BOSS'];
 const FLOOR_THEMES = CONFIG.FLOOR_THEMES;
+
+// UI layout constants
+const TOP_BAR_H = 50;
+const BOTTOM_BAR_H = 28;
+const CATEGORY_BUTTON_W = 110;
+const ACTION_BUTTON_W = 80;
+const PANEL_PADDING = 12;
+const ICON_SIZE = 56;
+const ICON_GAP = 8;
+
+const CATEGORIES = [
+  { id: 'monsters', label: 'Monsters' },
+  { id: 'items',    label: 'Items' },
+  { id: 'objects',  label: 'Objects' },
+  { id: 'tiles',    label: 'Tiles' },
+  { id: 'settings', label: 'Settings' },
+];
 
 export default class EditorScene extends Phaser.Scene {
   constructor() { super('EditorScene'); }
 
   preload() {
     const bp = (typeof window !== 'undefined' && window.location.origin) ? window.location.origin : '';
-    // Load player sprites for test mode
     this.load.image('player-torso', `${bp}/sprites/player/default-torso.png`);
     this.load.image('player-head', `${bp}/sprites/player/default-head.png`);
     this.load.image('player-arm', `${bp}/sprites/player/default-arm.png`);
     this.load.image('player-leg', `${bp}/sprites/player/default-leg.png`);
     this.load.image('shambler', `${bp}/sprites/enemies/shambler.png`);
-    // Load tilesets for ALL floor themes so switching themes is instant.
-    // Naming convention: tileset_{theme}_{n}.png where theme is lowercase.
     for (const theme of FLOOR_THEMES) {
       const t = theme.toLowerCase();
       for (let n = 1; n <= MAX_TILESETS_PER_FLOOR; n++) {
@@ -79,33 +80,34 @@ export default class EditorScene extends Phaser.Scene {
 
   create() {
     this.cameras.main.setBackgroundColor('#0a0a0c');
+
+    // --- Editor state ---
     this.objects = [];
     this.tiles = {};
-    this.selectedType = 'wall';
-    this.tileMode = false;
+    this.selectedType = null;     // 'spawner' | 'item' | 'wall' | 'trap' | 'prop' | 'boss' | 'tile'
+    this.selectedEnemy = null;    // for spawners: 'crawler' | 'shade' | etc.
     this.selectedTile = 0;
-    this.tileLayer_mode = 'floor'; // 'floor' or 'overlay'
-    this.tilePaletteVisible = true; // can be hidden with key 0
-    this.roomTypeIndex = 1;
-    this.floorThemeIndex = 0;
-    this.spawnerEnemy = 'crawler';
+    this.tileLayer_mode = 'floor';
+    this.roomTypeIndex = 1;       // default ENEMY
+    this.floorThemeIndex = 0;     // default Gaol
     this.spawnerCount = 2;
+    this.openCategory = null;     // which dropdown panel is open
     this.confirmAction = null;
     this.testing = false;
     this._isDragging = false;
     this._isRightDrag = false;
     this._lastDragCell = null;
 
-    // Build list of available tileset texture keys for the current floor theme.
-    // Phaser textures that failed to load won't exist in the texture cache.
+    // Tileset state
     this._availableTilesets = [];
     this._tilesetIndex = 0;
     this._refreshTilesets();
 
+    // --- Build the UI ---
     this._drawGrid();
-    this._drawPalette();
-    this._drawInfoBar();
-    this._drawTilePalette();
+    this._drawEdgeTiles();
+    this._drawTopBar();
+    this._drawBottomBar();
     this._setupInput();
   }
 
@@ -115,22 +117,18 @@ export default class EditorScene extends Phaser.Scene {
     this._availableTilesets = [];
     for (let n = 1; n <= MAX_TILESETS_PER_FLOOR; n++) {
       const key = `tileset_${theme}_${n}`;
-      if (this.textures.exists(key)) {
-        this._availableTilesets.push(key);
-      }
+      if (this.textures.exists(key)) this._availableTilesets.push(key);
     }
-    // Clamp tileset index
-    if (this._tilesetIndex >= this._availableTilesets.length) {
-      this._tilesetIndex = 0;
-    }
+    if (this._tilesetIndex >= this._availableTilesets.length) this._tilesetIndex = 0;
   }
 
-  /** Get the currently selected tileset texture key (or null if none loaded). */
   get currentTileset() {
     return this._availableTilesets[this._tilesetIndex] || null;
   }
 
-  // --- Grid ---
+  // ===========================================================================
+  // GRID + EDGE TILES (unchanged from original)
+  // ===========================================================================
 
   _drawGrid() {
     const g = this.add.graphics();
@@ -145,11 +143,6 @@ export default class EditorScene extends Phaser.Scene {
     g.lineStyle(3, 0x3f3f46, 1);
     g.strokeRect(0, 0, ROOM_W, ROOM_H);
     this.gridGfx = g;
-
-    // Paint default wall tiles along the edges using the current tileset.
-    // Tile IDs are 0-indexed (tile 1 = index 0, tile 2 = index 1, etc.)
-    //   corners: TL=0, TR=1, BL=8, BR=9
-    //   left=2, top=3, bottom=10, right=11
     this._drawEdgeTiles();
   }
 
@@ -160,10 +153,8 @@ export default class EditorScene extends Phaser.Scene {
     this.edgeTileLayer = this.add.container(0, 0);
     this.edgeTileLayer.setDepth(0.5);
 
-    const cols = Math.floor(ROOM_W / GRID); // 40
-    const rows = Math.floor(ROOM_H / GRID); // 22
-
-    // Helper to draw a tile from the tileset at a grid position
+    const cols = Math.floor(ROOM_W / GRID);
+    const rows = Math.floor(ROOM_H / GRID);
     const drawTile = (gx, gy, tileId) => {
       const x = gx * GRID, y = gy * GRID;
       const srcCol = tileId % TILESET_COLS;
@@ -176,207 +167,584 @@ export default class EditorScene extends Phaser.Scene {
       sprite.setScale(TILE_SCALE);
       this.edgeTileLayer.add(sprite);
     };
-
-    // Corners
-    drawTile(0, 0, 0);           // top-left (tile 1)
-    drawTile(cols - 1, 0, 1);    // top-right (tile 2)
-    drawTile(0, rows - 1, 8);    // bottom-left (tile 9)
-    drawTile(cols - 1, rows - 1, 9); // bottom-right (tile 10)
-
-    // Top + bottom edges (skip corners)
+    drawTile(0, 0, 0);
+    drawTile(cols - 1, 0, 1);
+    drawTile(0, rows - 1, 8);
+    drawTile(cols - 1, rows - 1, 9);
     for (let c = 1; c < cols - 1; c++) {
-      drawTile(c, 0, 3);         // top wall (tile 4)
-      drawTile(c, rows - 1, 10); // bottom wall (tile 11)
+      drawTile(c, 0, 3);
+      drawTile(c, rows - 1, 10);
     }
-
-    // Left + right edges (skip corners)
     for (let r = 1; r < rows - 1; r++) {
-      drawTile(0, r, 2);         // left wall (tile 3)
-      drawTile(cols - 1, r, 11); // right wall (tile 12)
+      drawTile(0, r, 2);
+      drawTile(cols - 1, r, 11);
     }
   }
 
-  // --- Object palette (bottom bar) ---
+  // ===========================================================================
+  // TOP BAR — category buttons + action buttons
+  // ===========================================================================
 
-  _drawPalette() {
-    const barY = ROOM_H - 50;
-    const bg = this.add.rectangle(ROOM_W / 2, barY + 25, ROOM_W, 50, 0x000000, 0.7);
+  _drawTopBar() {
+    if (this.topBarElements) this.topBarElements.forEach(e => e.destroy());
+    this.topBarElements = [];
+
+    // Background
+    const bg = this.add.rectangle(ROOM_W / 2, TOP_BAR_H / 2, ROOM_W, TOP_BAR_H, 0x000000, 0.85);
     bg.setDepth(100);
-    let x = 20;
-    const elems = [];
-    for (const item of PALETTE) {
-      const isSel = !this.tileMode && item.key === this.selectedType;
-      const c = hexToInt(item.color);
-      const sw = this.add.rectangle(x + 12, barY + 25, 20, 20, c);
-      sw.setStrokeStyle(2, isSel ? 0xffffff : 0x0a0a0c);
-      sw.setDepth(101); elems.push(sw);
-      const t = this.add.text(x + 30, barY + 18, item.label, {
-        fontFamily: 'Courier New, monospace', fontSize: '14px',
-        color: isSel ? '#ffffff' : '#71717a', fontStyle: isSel ? 'bold' : 'normal',
-      }).setDepth(101); elems.push(t);
-      x += 130;
+    this.topBarElements.push(bg);
+
+    // Category buttons (left side)
+    let x = 10;
+    this._categoryHitAreas = [];
+    for (const cat of CATEGORIES) {
+      const isActive = this.openCategory === cat.id;
+      const bx = x + CATEGORY_BUTTON_W / 2;
+      const by = TOP_BAR_H / 2;
+      const rect = this.add.rectangle(bx, by, CATEGORY_BUTTON_W - 4, TOP_BAR_H - 10,
+        isActive ? 0xa78bfa : 0x27272a, isActive ? 0.9 : 0.6);
+      rect.setStrokeStyle(1, isActive ? 0xa78bfa : 0x52525b);
+      rect.setDepth(101);
+      this.topBarElements.push(rect);
+
+      const text = this.add.text(bx, by, cat.label, {
+        fontFamily: 'Courier New, monospace', fontSize: '13px',
+        color: isActive ? '#ffffff' : '#a1a1aa', fontStyle: 'bold',
+      }).setOrigin(0.5).setDepth(102);
+      this.topBarElements.push(text);
+
+      // Hit area (invisible interactive zone)
+      const hit = this.add.zone(bx, by, CATEGORY_BUTTON_W, TOP_BAR_H).setInteractive({ useHandCursor: true });
+      hit.setDepth(103);
+      hit.on('pointerdown', () => this._toggleCategory(cat.id));
+      this.topBarElements.push(hit);
+      this._categoryHitAreas.push({ x: bx, y: by, w: CATEGORY_BUTTON_W, h: TOP_BAR_H, cat: cat.id });
+
+      x += CATEGORY_BUTTON_W;
     }
-    // Tile mode button
-    const tileSel = this.tileMode;
-    const tileSw = this.add.rectangle(x + 12, barY + 25, 20, 20, 0x6366f1);
-    tileSw.setStrokeStyle(2, tileSel ? 0xffffff : 0x0a0a0c);
-    tileSw.setDepth(101); elems.push(tileSw);
-    const tileT = this.add.text(x + 30, barY + 18, '7: Tiles', {
-      fontFamily: 'Courier New, monospace', fontSize: '14px',
-      color: tileSel ? '#ffffff' : '#71717a', fontStyle: tileSel ? 'bold' : 'normal',
-    }).setDepth(101); elems.push(tileT);
-    this.paletteElements = elems;
+
+    // Action buttons (right side)
+    const actions = [
+      { label: 'Test',   fn: () => this._startTest() },
+      { label: 'Export', fn: () => this._export() },
+      { label: 'Import', fn: () => this._import() },
+      { label: 'Clear',  fn: () => this._confirmClear() },
+      { label: 'Menu',   fn: () => this._confirmMenu() },
+    ];
+    x = ROOM_W - actions.length * (ACTION_BUTTON_W + 4) - 10;
+    for (const act of actions) {
+      const bx = x + ACTION_BUTTON_W / 2;
+      const by = TOP_BAR_H / 2;
+      const rect = this.add.rectangle(bx, by, ACTION_BUTTON_W, TOP_BAR_H - 10, 0x27272a, 0.7);
+      rect.setStrokeStyle(1, 0x52525b);
+      rect.setDepth(101);
+      this.topBarElements.push(rect);
+
+      const text = this.add.text(bx, by, act.label, {
+        fontFamily: 'Courier New, monospace', fontSize: '12px',
+        color: '#e4e4e7', fontStyle: 'bold',
+      }).setOrigin(0.5).setDepth(102);
+      this.topBarElements.push(text);
+
+      const hit = this.add.zone(bx, by, ACTION_BUTTON_W, TOP_BAR_H).setInteractive({ useHandCursor: true });
+      hit.setDepth(103);
+      hit.on('pointerdown', () => act.fn());
+      hit.on('pointerover', () => { rect.setFillStyle(0x3f3f46, 0.9); });
+      hit.on('pointerout',  () => { rect.setFillStyle(0x27272a, 0.7); });
+      this.topBarElements.push(hit);
+      x += ACTION_BUTTON_W + 4;
+    }
   }
 
-  _redrawPalette() {
-    if (this.paletteElements) this.paletteElements.forEach(e => e.destroy());
-    this._drawPalette();
+  _toggleCategory(catId) {
+    if (this.confirmAction || this.testing) return;
+    this.openCategory = this.openCategory === catId ? null : catId;
+    this._drawTopBar();
+    this._drawPanel();
   }
 
-  // --- Tile palette (right side panel) ---
+  _closeCategory() {
+    if (this.openCategory === null) return;
+    this.openCategory = null;
+    this._drawTopBar();
+    this._drawPanel();
+  }
 
-  _drawTilePalette() {
-    // Destroy old elements
-    if (this.tilePaletteElements) {
-      this.tilePaletteElements.forEach(e => e.destroy());
+  // ===========================================================================
+  // DROPDOWN PANELS — one for each category
+  // ===========================================================================
+
+  _drawPanel() {
+    if (this.panelElements) this.panelElements.forEach(e => e.destroy());
+    this.panelElements = [];
+    this._panelHitAreas = [];
+    if (this.openCategory === null) return;
+
+    switch (this.openCategory) {
+      case 'monsters': this._drawMonstersPanel(); break;
+      case 'items':    this._drawItemsPanel();    break;
+      case 'objects':  this._drawObjectsPanel();  break;
+      case 'tiles':    this._drawTilesPanel();    break;
+      case 'settings': this._drawSettingsPanel(); break;
     }
-    this.tilePaletteElements = [];
+  }
 
-    if (!this.tileMode || !this.tilePaletteVisible) return;
+  /** Common panel background. Returns {bg, contentX, contentY}. */
+  _panelBackground(width, height) {
+    const x = 10;
+    const y = TOP_BAR_H + 6;
+    const bg = this.add.rectangle(x + width / 2, y + height / 2, width, height, 0x000000, 0.92);
+    bg.setStrokeStyle(2, 0x52525b);
+    bg.setDepth(150);
+    this.panelElements.push(bg);
+    return { bg, contentX: x + PANEL_PADDING, contentY: y + PANEL_PADDING };
+  }
 
-    // Panel background on the right side
-    const panelW = 160;
-    const panelX = ROOM_W - panelW;
-    const bg = this.add.rectangle(panelX + panelW / 2, ROOM_H / 2, panelW, ROOM_H, 0x000000, 0.85);
-    bg.setDepth(90);
-    this.tilePaletteElements.push(bg);
+  /** Draw a selectable icon. Returns the hit area for click-outside detection. */
+  _drawIcon(x, y, label, color, isSelected, onClick, opts = {}) {
+    const w = opts.w || ICON_SIZE;
+    const h = opts.h || ICON_SIZE;
+    const isSquare = opts.shape === 'square';
 
-    // Title
-    const title = this.add.text(panelX + 10, 60, 'TILESET', {
-      fontFamily: 'Courier New, monospace', fontSize: '12px', color: '#a78bfa', fontStyle: 'bold',
-    }).setDepth(91);
-    this.tilePaletteElements.push(title);
+    // Icon background
+    const rect = this.add.rectangle(x + w / 2, y + h / 2, w, h,
+      isSelected ? 0x3f3f46 : 0x27272a, 0.9);
+    rect.setStrokeStyle(isSelected ? 2 : 1, isSelected ? 0xfacc15 : 0x52525b);
+    rect.setDepth(151);
+    this.panelElements.push(rect);
 
-    // Draw all 64 tiles in an 4-column grid
-    const tilesPerRow = 4;
-    const tileDisplaySize = 28;
+    // Shape preview (diamond or square)
+    const shapeColor = hexToInt(color);
+    if (isSquare) {
+      const sq = this.add.rectangle(x + w / 2, y + h / 2 - 8, 24, 24, shapeColor, 0.9);
+      sq.setStrokeStyle(2, 0x0a0a0c);
+      sq.setDepth(152);
+      this.panelElements.push(sq);
+    } else {
+      const dia = this.add.rectangle(x + w / 2, y + h / 2 - 8, 24, 24, shapeColor, 0.9);
+      dia.setRotation(Math.PI / 4);
+      dia.setStrokeStyle(2, 0x0a0a0c);
+      dia.setDepth(152);
+      this.panelElements.push(dia);
+    }
+
+    // Label
+    const text = this.add.text(x + w / 2, y + h - 8, label, {
+      fontFamily: 'Courier New, monospace', fontSize: '10px',
+      color: '#e4e4e7', fontStyle: 'bold',
+    }).setOrigin(0.5, 1).setDepth(152);
+    this.panelElements.push(text);
+
+    // Hit area
+    const hit = this.add.zone(x + w / 2, y + h / 2, w, h).setInteractive({ useHandCursor: true });
+    hit.setDepth(153);
+    hit.on('pointerdown', (pointer) => { onClick(); pointer.event.stopPropagation(); });
+    hit.on('pointerover', () => { rect.setFillStyle(0x3f3f46, 1); });
+    hit.on('pointerout',  () => { rect.setFillStyle(isSelected ? 0x3f3f46 : 0x27272a, 0.9); });
+    this.panelElements.push(hit);
+    this._panelHitAreas.push({ x, y, w, h });
+    return { x, y, w, h };
+  }
+
+  _drawMonstersPanel() {
+    // Include Gaolman in the editor spawner options
+    const allMonsters = [...MONSTERS];
+    const cols = 3;
+    const panelW = cols * (ICON_SIZE + ICON_GAP) + PANEL_PADDING * 2;
+    const rows = Math.ceil(allMonsters.length / cols);
+    const panelH = rows * (ICON_SIZE + ICON_GAP) + PANEL_PADDING * 2 + 30;
+    const { contentX, contentY } = this._panelBackground(panelW, panelH);
+
+    // Spawner count stepper at top
+    const stepperY = contentY;
+    this._drawStepper(contentX, stepperY, 'Count', this.spawnerCount, (delta) => {
+      this.spawnerCount = Math.max(1, Math.min(10, this.spawnerCount + delta));
+      this._drawPanel();
+      this._drawBottomBar();
+    });
+
+    // Monster icons
+    const iconsY = stepperY + 30;
+    for (let i = 0; i < allMonsters.length; i++) {
+      const m = allMonsters[i];
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const ix = contentX + col * (ICON_SIZE + ICON_GAP);
+      const iy = iconsY + row * (ICON_SIZE + ICON_GAP);
+      const isSelected = this.selectedType === 'spawner' && this.selectedEnemy === m.enemy;
+      this._drawIcon(ix, iy, m.label, m.color, isSelected, () => {
+        this.selectedType = 'spawner';
+        this.selectedEnemy = m.enemy;
+        this._drawPanel();
+        this._drawBottomBar();
+      });
+    }
+  }
+
+  _drawItemsPanel() {
+    const cols = 3;
+    const panelW = cols * (ICON_SIZE + ICON_GAP) + PANEL_PADDING * 2;
+    const rows = Math.ceil(ITEMS.length / cols);
+    const panelH = rows * (ICON_SIZE + ICON_GAP) + PANEL_PADDING * 2;
+    const { contentX, contentY } = this._panelBackground(panelW, panelH);
+
+    for (let i = 0; i < ITEMS.length; i++) {
+      const it = ITEMS[i];
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const ix = contentX + col * (ICON_SIZE + ICON_GAP);
+      const iy = contentY + row * (ICON_SIZE + ICON_GAP);
+      const isSelected = this.selectedType === 'item';
+      this._drawIcon(ix, iy, it.label, it.color, isSelected, () => {
+        this.selectedType = 'item';
+        this._drawPanel();
+        this._drawBottomBar();
+      });
+    }
+  }
+
+  _drawObjectsPanel() {
+    const cols = 3;
+    const panelW = cols * (ICON_SIZE + ICON_GAP) + PANEL_PADDING * 2;
+    const rows = Math.ceil(OBJECTS.length / cols);
+    const panelH = rows * (ICON_SIZE + ICON_GAP) + PANEL_PADDING * 2;
+    const { contentX, contentY } = this._panelBackground(panelW, panelH);
+
+    for (let i = 0; i < OBJECTS.length; i++) {
+      const obj = OBJECTS[i];
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const ix = contentX + col * (ICON_SIZE + ICON_GAP);
+      const iy = contentY + row * (ICON_SIZE + ICON_GAP);
+      const isSelected = this.selectedType === obj.type;
+      this._drawIcon(ix, iy, obj.label, obj.color, isSelected, () => {
+        this.selectedType = obj.type;
+        this._drawPanel();
+        this._drawBottomBar();
+      }, { shape: 'square' });
+    }
+  }
+
+  _drawTilesPanel() {
+    const panelW = 320;
+    const panelH = 480;
+    const { contentX, contentY } = this._panelBackground(panelW, panelH);
+
+    // Layer toggle (Floor / Overlay)
+    this._drawToggleButton(contentX, contentY, 'Floor',
+      this.tileLayer_mode === 'floor', () => {
+        this.tileLayer_mode = 'floor';
+        this._drawPanel();
+        this._drawBottomBar();
+      });
+    this._drawToggleButton(contentX + 90, contentY, 'Overlay',
+      this.tileLayer_mode === 'overlay', () => {
+        this.tileLayer_mode = 'overlay';
+        this._drawPanel();
+        this._drawBottomBar();
+      });
+
+    // Tileset stepper
+    this._drawStepper(contentX + 180, contentY, 'Set', this._tilesetIndex + 1, (delta) => {
+      if (this._availableTilesets.length === 0) return;
+      this._tilesetIndex = (this._tilesetIndex + delta + this._availableTilesets.length) % this._availableTilesets.length;
+      this._drawEdgeTiles();
+      this._redrawTiles();
+      this._drawPanel();
+      this._drawBottomBar();
+    }, this._availableTilesets.length);
+
+    // 8×8 tile grid
+    const gridY = contentY + 36;
+    const tileSize = 28;
     const tileGap = 4;
-    const startX = panelX + 15;
-    const startY = 85;
-
+    const ts = this.currentTileset;
     for (let i = 0; i <= MAX_TILE_ID; i++) {
-      const col = i % tilesPerRow;
-      const row = Math.floor(i / tilesPerRow);
-      const tx = startX + col * (tileDisplaySize + tileGap);
-      const ty = startY + row * (tileDisplaySize + tileGap);
+      const col = i % TILESET_COLS;
+      const row = Math.floor(i / TILESET_COLS);
+      const tx = contentX + col * (tileSize + tileGap);
+      const ty = gridY + row * (tileSize + tileGap);
+      if (!ts) continue;
 
-      // Extract tile from tileset texture
       const srcCol = i % TILESET_COLS;
       const srcRow = Math.floor(i / TILESET_COLS);
-      const sprite = this.add.image(tx + tileDisplaySize / 2, ty + tileDisplaySize / 2, this.currentTileset);
+      const sprite = this.add.image(tx + tileSize / 2, ty + tileSize / 2, ts);
       sprite.setOrigin(0, 0);
       sprite.setCrop(srcCol * TILE_SIZE, srcRow * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-      // Position the crop correctly: move sprite so the cropped tile is centered
-      sprite.x = tx - srcCol * TILE_SIZE * (tileDisplaySize / TILE_SIZE);
-      sprite.y = ty - srcRow * TILE_SIZE * (tileDisplaySize / TILE_SIZE);
-      sprite.setScale(tileDisplaySize / TILE_SIZE);
-      sprite.setDepth(91);
+      sprite.x = tx - srcCol * TILE_SIZE * (tileSize / TILE_SIZE);
+      sprite.y = ty - srcRow * TILE_SIZE * (tileSize / TILE_SIZE);
+      sprite.setScale(tileSize / TILE_SIZE);
+      sprite.setDepth(152);
 
-      // Highlight selected tile
+      // Selection highlight
       if (i === this.selectedTile) {
-        const hl = this.add.rectangle(tx + tileDisplaySize / 2, ty + tileDisplaySize / 2, tileDisplaySize + 4, tileDisplaySize + 4, 0xffffff, 0);
+        const hl = this.add.rectangle(tx + tileSize / 2, ty + tileSize / 2, tileSize + 4, tileSize + 4, 0x000000, 0);
         hl.setStrokeStyle(2, 0xfacc15, 1);
-        hl.setDepth(92);
-        this.tilePaletteElements.push(hl);
+        hl.setDepth(153);
+        this.panelElements.push(hl);
       }
 
-      // Make clickable
-      const hit = this.add.zone(tx + tileDisplaySize / 2, ty + tileDisplaySize / 2, tileDisplaySize, tileDisplaySize);
-      hit.setInteractive({ useHandCursor: true });
-      hit.setDepth(93);
-      hit.on('pointerdown', () => {
+      const hit = this.add.zone(tx + tileSize / 2, ty + tileSize / 2, tileSize, tileSize).setInteractive({ useHandCursor: true });
+      hit.setDepth(154);
+      hit.on('pointerdown', (pointer) => {
         this.selectedTile = i;
-        this._drawTilePalette();
-        this._updateInfoBar();
+        this.selectedType = 'tile';
+        this._drawPanel();
+        this._drawBottomBar();
+        pointer.event.stopPropagation();
       });
-      this.tilePaletteElements.push(sprite);
-      this.tilePaletteElements.push(hit);
+      this.panelElements.push(sprite);
+      this.panelElements.push(hit);
+      this._panelHitAreas.push({ x: tx, y: ty, w: tileSize, h: tileSize });
     }
-
-    // Tile ID label
-    const idLabel = this.add.text(panelX + 10, ROOM_H - 120, `Tile: ${this.selectedTile}`, {
-      fontFamily: 'Courier New, monospace', fontSize: '12px', color: '#a1a1aa',
-    }).setDepth(91);
-    this.tilePaletteElements.push(idLabel);
-
-    // Nav hint
-    const navHint = this.add.text(panelX + 10, ROOM_H - 100, '[Q/E] cycle tile', {
-      fontFamily: 'Courier New, monospace', fontSize: '10px', color: '#52525b',
-    }).setDepth(91);
-    this.tilePaletteElements.push(navHint);
   }
 
-  // --- Info bar ---
+  _drawSettingsPanel() {
+    const panelW = 280;
+    const panelH = 200;
+    const { contentX, contentY } = this._panelBackground(panelW, panelH);
 
-  _drawInfoBar() {
-    const bg = this.add.rectangle(ROOM_W / 2, 20, ROOM_W, 40, 0x000000, 0.7);
+    // Floor theme dropdown
+    this._drawDropdown(contentX, contentY, 'Floor Theme', FLOOR_THEMES[this.floorThemeIndex],
+      FLOOR_THEMES, (idx) => {
+        this.floorThemeIndex = idx;
+        this._tilesetIndex = 0;
+        this._refreshTilesets();
+        this._drawEdgeTiles();
+        this._redrawTiles();
+        this._closeCategory();  // settings closes on select
+        this._drawBottomBar();
+      });
+
+    // Room type dropdown
+    this._drawDropdown(contentX, contentY + 70, 'Room Type', ROOM_TYPES[this.roomTypeIndex],
+      ROOM_TYPES, (idx) => {
+        this.roomTypeIndex = idx;
+        this._closeCategory();  // settings closes on select
+        this._drawBottomBar();
+      });
+
+    // Tileset selector (only if multiple available)
+    if (this._availableTilesets.length > 1) {
+      const tilesetOptions = this._availableTilesets.map((k, i) => `Tileset ${i + 1}`);
+      this._drawDropdown(contentX, contentY + 140, 'Tileset', tilesetOptions[this._tilesetIndex],
+        tilesetOptions, (idx) => {
+          this._tilesetIndex = idx;
+          this._drawEdgeTiles();
+          this._redrawTiles();
+          this._closeCategory();  // settings closes on select
+          this._drawBottomBar();
+        });
+    }
+  }
+
+  // ===========================================================================
+  // UI HELPERS — steppers, toggles, dropdowns
+  // ===========================================================================
+
+  _drawStepper(x, y, label, value, onChange, max) {
+    const labelText = this.add.text(x, y, `${label}:`, {
+      fontFamily: 'Courier New, monospace', fontSize: '11px', color: '#a1a1aa',
+    }).setDepth(151);
+    this.panelElements.push(labelText);
+
+    const valueText = max
+      ? `${value}/${max}`
+      : `${value}`;
+    const vx = x + 50;
+    const vt = this.add.text(vx, y, valueText, {
+      fontFamily: 'Courier New, monospace', fontSize: '12px', color: '#facc15', fontStyle: 'bold',
+    }).setDepth(151);
+    this.panelElements.push(vt);
+
+    // Minus button
+    const minusHit = this.add.zone(x + 90, y + 6, 18, 18).setInteractive({ useHandCursor: true });
+    minusHit.setDepth(152);
+    const minusBg = this.add.rectangle(x + 90, y + 6, 18, 18, 0x27272a, 0.9);
+    minusBg.setStrokeStyle(1, 0x52525b);
+    minusBg.setDepth(151);
+    const minusText = this.add.text(x + 90, y + 6, '−', {
+      fontFamily: 'Courier New, monospace', fontSize: '14px', color: '#e4e4e7',
+    }).setOrigin(0.5).setDepth(152);
+    minusHit.on('pointerdown', (p) => { onChange(-1); p.event.stopPropagation(); });
+    this.panelElements.push(minusBg, minusText, minusHit);
+    this._panelHitAreas.push({ x: x + 81, y: y - 3, w: 18, h: 18 });
+
+    // Plus button
+    const plusHit = this.add.zone(x + 112, y + 6, 18, 18).setInteractive({ useHandCursor: true });
+    plusHit.setDepth(152);
+    const plusBg = this.add.rectangle(x + 112, y + 6, 18, 18, 0x27272a, 0.9);
+    plusBg.setStrokeStyle(1, 0x52525b);
+    plusBg.setDepth(151);
+    const plusText = this.add.text(x + 112, y + 6, '+', {
+      fontFamily: 'Courier New, monospace', fontSize: '14px', color: '#e4e4e7',
+    }).setOrigin(0.5).setDepth(152);
+    plusHit.on('pointerdown', (p) => { onChange(1); p.event.stopPropagation(); });
+    this.panelElements.push(plusBg, plusText, plusHit);
+    this._panelHitAreas.push({ x: x + 103, y: y - 3, w: 18, h: 18 });
+  }
+
+  _drawToggleButton(x, y, label, isActive, onClick) {
+    const w = 80, h = 22;
+    const rect = this.add.rectangle(x + w / 2, y + h / 2, w, h,
+      isActive ? 0xa78bfa : 0x27272a, 0.9);
+    rect.setStrokeStyle(1, isActive ? 0xa78bfa : 0x52525b);
+    rect.setDepth(151);
+    const text = this.add.text(x + w / 2, y + h / 2, label, {
+      fontFamily: 'Courier New, monospace', fontSize: '11px',
+      color: isActive ? '#ffffff' : '#a1a1aa', fontStyle: 'bold',
+    }).setOrigin(0.5).setDepth(152);
+    const hit = this.add.zone(x + w / 2, y + h / 2, w, h).setInteractive({ useHandCursor: true });
+    hit.setDepth(153);
+    hit.on('pointerdown', (p) => { onClick(); p.event.stopPropagation(); });
+    this.panelElements.push(rect, text, hit);
+    this._panelHitAreas.push({ x, y, w, h });
+  }
+
+  /**
+   * Dropdown that closes the settings panel on select (per decision 5).
+   * Renders as a label + current value button. Clicking opens a list of
+   * options vertically below.
+   */
+  _drawDropdown(x, y, label, currentValue, options, onSelect) {
+    const w = 180, h = 22;
+
+    // Label
+    const labelText = this.add.text(x, y, label, {
+      fontFamily: 'Courier New, monospace', fontSize: '11px', color: '#a1a1aa',
+    }).setDepth(151);
+    this.panelElements.push(labelText);
+
+    // Current value button
+    const vx = x, vy = y + 16;
+    const rect = this.add.rectangle(vx + w / 2, vy + h / 2, w, h, 0x27272a, 0.9);
+    rect.setStrokeStyle(1, 0x52525b);
+    rect.setDepth(151);
+    const valueText = this.add.text(vx + 8, vy + h / 2, currentValue, {
+      fontFamily: 'Courier New, monospace', fontSize: '11px', color: '#e4e4e7',
+    }).setOrigin(0, 0.5).setDepth(152);
+    const arrowText = this.add.text(vx + w - 8, vy + h / 2, '▼', {
+      fontFamily: 'Courier New, monospace', fontSize: '10px', color: '#a1a1aa',
+    }).setOrigin(1, 0.5).setDepth(152);
+
+    // Dropdown options (rendered invisible initially, shown on click)
+    const optionHits = [];
+    const optionBgs = [];
+    for (let i = 0; i < options.length; i++) {
+      const oy = vy + h + 4 + i * (h + 2);
+      const obg = this.add.rectangle(vx + w / 2, oy + h / 2, w, h, 0x1a1a20, 0.97);
+      obg.setStrokeStyle(1, 0x3f3f46);
+      obg.setDepth(154);
+      obg.setVisible(false);
+      const otext = this.add.text(vx + 8, oy + h / 2, options[i], {
+        fontFamily: 'Courier New, monospace', fontSize: '11px', color: '#e4e4e7',
+      }).setOrigin(0, 0.5).setDepth(155);
+      otext.setVisible(false);
+      const ohit = this.add.zone(vx + w / 2, oy + h / 2, w, h).setInteractive({ useHandCursor: true });
+      ohit.setDepth(156);
+      ohit.setVisible(false);
+      ohit.on('pointerdown', (p) => {
+        onSelect(i);
+        p.event.stopPropagation();
+      });
+      ohit.on('pointerover', () => { obg.setFillStyle(0x3f3f46, 0.97); });
+      ohit.on('pointerout',  () => { obg.setFillStyle(0x1a1a20, 0.97); });
+      optionBgs.push(obg, otext);
+      optionHits.push(ohit);
+      this._panelHitAreas.push({ x: vx, y: oy, w, h });
+    }
+
+    let isOpen = false;
+    const toggle = (p) => {
+      isOpen = !isOpen;
+      for (let i = 0; i < optionBgs.length; i++) optionBgs[i].setVisible(isOpen);
+      for (const oh of optionHits) oh.setVisible(isOpen);
+      // Expand hit areas when open so click-outside detection works
+      if (isOpen) {
+        // already added to _panelHitAreas above
+      }
+      if (p) p.event.stopPropagation();
+    };
+
+    const mainHit = this.add.zone(vx + w / 2, vy + h / 2, w, h).setInteractive({ useHandCursor: true });
+    mainHit.setDepth(153);
+    mainHit.on('pointerdown', toggle);
+    this.panelElements.push(rect, valueText, arrowText, mainHit, ...optionBgs, ...optionHits);
+    this._panelHitAreas.push({ x: vx, y: vy, w, h });
+  }
+
+  // ===========================================================================
+  // BOTTOM BAR — current selection info
+  // ===========================================================================
+
+  _drawBottomBar() {
+    if (this.bottomBarElements) this.bottomBarElements.forEach(e => e.destroy());
+    this.bottomBarElements = [];
+
+    const y = ROOM_H - BOTTOM_BAR_H / 2;
+    const bg = this.add.rectangle(ROOM_W / 2, y, ROOM_W, BOTTOM_BAR_H, 0x000000, 0.85);
     bg.setDepth(100);
-    this._updateInfoBar();
+    this.bottomBarElements.push(bg);
+
+    let info = 'Nothing selected';
+    if (this.selectedType === 'spawner' && this.selectedEnemy) {
+      const m = MONSTERS.find(x => x.enemy === this.selectedEnemy);
+      info = `Monster: ${m?.label || this.selectedEnemy} × ${this.spawnerCount}`;
+    } else if (this.selectedType === 'item') {
+      info = `Item: ${ITEMS[0]?.label || 'Health Potion'}`;
+    } else if (this.selectedType === 'tile') {
+      info = `Tile #${this.selectedTile} (layer: ${this.tileLayer_mode})`;
+    } else if (this.selectedType) {
+      const obj = OBJECTS.find(o => o.type === this.selectedType);
+      info = `Object: ${obj?.label || this.selectedType}`;
+    }
+    const roomInfo = `Floor: ${FLOOR_THEMES[this.floorThemeIndex]} | Room: ${ROOM_TYPES[this.roomTypeIndex]} | Tileset: ${this._tilesetIndex + 1}/${this._availableTilesets.length}`;
+
+    const text = this.add.text(10, y - 6, `${info}    |    ${roomInfo}`, {
+      fontFamily: 'Courier New, monospace', fontSize: '11px', color: '#a1a1aa',
+    }).setOrigin(0, 0.5).setDepth(101);
+    this.bottomBarElements.push(text);
+
+    const hint = this.add.text(ROOM_W - 10, y - 6,
+      'L-click: place  R-click: delete  1-5: category  V: test  ESC: menu', {
+        fontFamily: 'Courier New, monospace', fontSize: '10px', color: '#52525b',
+      }).setOrigin(1, 0.5).setDepth(101);
+    this.bottomBarElements.push(hint);
   }
 
-  _updateInfoBar() {
-    if (this.infoTexts) this.infoTexts.forEach(t => t.destroy());
-    this.infoTexts = [];
-
-    if (this.confirmAction) {
-      const msg = this.confirmAction === 'clear'
-        ? 'Clear ALL objects + tiles?  [Y] yes  [N] no'
-        : 'Return to menu? Unsaved changes will be lost.  [Y] yes  [N] no';
-      this.infoTexts = [this.add.text(20, 12, msg, {
-        fontFamily: 'Courier New, monospace', fontSize: '14px', color: '#facc15', fontStyle: 'bold',
-      }).setDepth(101)];
-      return;
-    }
-
-    const rt = ROOM_TYPES[this.roomTypeIndex];
-    const ft = FLOOR_THEMES[this.floorThemeIndex];
-    const lines = [`Floor: ${ft} [F]  |  Room Type: ${rt} [T]`];
-
-    if (this.tileMode) {
-      const ts = this.currentTileset || 'none';
-      const tsNum = this._tilesetIndex + 1;
-      const tsTotal = this._availableTilesets.length;
-      const paletteHint = this.tilePaletteVisible ? '[0 hide palette]' : '[0 show palette]';
-      lines.push(`Tile: #${this.selectedTile}  |  Layer: ${this.tileLayer_mode}  |  Tileset: ${tsNum}/${tsTotal}  [7 exit, 9 layer, Q/E tile, 8 tileset, ${paletteHint}]`);
-    } else if (this.selectedType === 'spawner') {
-      lines.push(`Spawner: ${this.spawnerEnemy} x${this.spawnerCount}  [Q/E cycle enemy, [/] count]`);
-    } else {
-      const item = PALETTE.find(p => p.key === this.selectedType);
-      lines.push(`Selected: ${item?.label || '?'} - ${item?.desc || ''}`);
-    }
-    lines.push('L-click: place  R-click: delete  C: clear  X: export  I: import  V: test  7: tiles  ESC: menu');
-    this.infoTexts = lines.map((line, i) =>
-      this.add.text(20, 8 + i * 14, line, {
-        fontFamily: 'Courier New, monospace', fontSize: '12px', color: '#a1a1aa',
-      }).setDepth(101)
-    );
-  }
-
-  // --- Input ---
+  // ===========================================================================
+  // INPUT
+  // ===========================================================================
 
   _setupInput() {
+    this.input.mouse.disableContextMenu();
+
+    // Pointer down — place, delete, or interact with UI
     this.input.on('pointerdown', (pointer) => {
       if (this.confirmAction || this.testing) return;
-      // Ignore clicks on the tile palette area (right side when in tile mode + visible)
-      if (this.tileMode && this.tilePaletteVisible && pointer.worldX > ROOM_W - 170) return;
+
+      // Check if click is inside any panel hit area (panel stays open)
+      if (this._isInPanelHitArea(pointer.x, pointer.y)) return;
+
+      // If a panel is open and click is outside it, close the panel
+      if (this.openCategory !== null) {
+        this._closeCategory();
+        return;
+      }
+
+      // Ignore clicks on top bar or bottom bar
+      if (pointer.y < TOP_BAR_H || pointer.y > ROOM_H - BOTTOM_BAR_H) return;
+
       if (pointer.rightButtonDown()) {
         this._deleteAt(pointer.worldX, pointer.worldY);
         this._isDragging = true;
         this._isRightDrag = true;
       } else {
-        this._placeAt(pointer.worldX, pointer.worldY);
-        this._isDragging = true;
-        this._isRightDrag = false;
+        if (this.selectedType) {
+          this._placeAt(pointer.worldX, pointer.worldY);
+          this._isDragging = true;
+          this._isRightDrag = false;
+        }
       }
       this._lastDragCell = `${this._snap(pointer.worldX)},${this._snap(pointer.worldY)}`;
     });
@@ -384,20 +752,30 @@ export default class EditorScene extends Phaser.Scene {
     this.input.on('pointermove', (pointer) => {
       if (!this._isDragging || this.confirmAction || this.testing) return;
       if (!pointer.isDown) { this._isDragging = false; return; }
-      if (this.tileMode && this.tilePaletteVisible && pointer.worldX > ROOM_W - 170) return;
+      if (this.openCategory !== null) return;
       const cellKey = `${this._snap(pointer.worldX)},${this._snap(pointer.worldY)}`;
       if (cellKey !== this._lastDragCell) {
         if (this._isRightDrag) this._deleteAt(pointer.worldX, pointer.worldY);
-        else this._placeAt(pointer.worldX, pointer.worldY);
+        else if (this.selectedType) this._placeAt(pointer.worldX, pointer.worldY);
         this._lastDragCell = cellKey;
       }
     });
 
     this.input.on('pointerup', () => {
-      this._isDragging = false; this._isRightDrag = false; this._lastDragCell = null;
+      this._isDragging = false;
+      this._isRightDrag = false;
+      this._lastDragCell = null;
     });
 
-    this.input.mouse.disableContextMenu();
+    // Scroll wheel — adjust spawner count when a spawner is selected
+    this.input.on('wheel', (pointer, over, deltaX, deltaY) => {
+      if (this.confirmAction || this.testing) return;
+      if (this.openCategory !== null) return;
+      if (this.selectedType !== 'spawner') return;
+      const delta = deltaY > 0 ? -1 : 1;
+      this.spawnerCount = Math.max(1, Math.min(10, this.spawnerCount + delta));
+      this._drawBottomBar();
+    });
 
     // Keyboard
     this.input.keyboard.on('keydown', (event) => {
@@ -405,123 +783,100 @@ export default class EditorScene extends Phaser.Scene {
         if (event.key === 'y' || event.key === 'Y') {
           if (this.confirmAction === 'clear') this._doClear();
           else if (this.confirmAction === 'menu') this.scene.start('MenuScene');
-          this.confirmAction = null; this._updateInfoBar();
+          this.confirmAction = null;
+          this._drawConfirmOverlay();
         } else if (event.key === 'n' || event.key === 'N') {
-          this.confirmAction = null; this._updateInfoBar();
+          this.confirmAction = null;
+          this._drawConfirmOverlay();
         }
         return;
       }
+      // 1-5: quick category select
       const num = parseInt(event.key, 10);
-      if (num >= 1 && num <= PALETTE.length) {
-        this.tileMode = false;
-        this.selectedType = PALETTE[num - 1].key;
-        this._redrawPalette(); this._drawTilePalette(); this._updateInfoBar();
-      } else if (num === 7) {
-        this.tileMode = !this.tileMode;
-        this._redrawPalette(); this._drawTilePalette(); this._updateInfoBar();
-      } else if (num === 9 && this.tileMode) {
-        this.tileLayer_mode = this.tileLayer_mode === 'floor' ? 'overlay' : 'floor';
-        this._updateInfoBar();
-      } else if (num === 0 && this.tileMode) {
-        // Toggle tile palette visibility
-        this.tilePaletteVisible = !this.tilePaletteVisible;
-        this._drawTilePalette();
-        this._updateInfoBar();
+      if (num >= 1 && num <= 5) {
+        const cat = CATEGORIES[num - 1];
+        this._toggleCategory(cat.id);
+        return;
       }
     });
 
-    this.input.keyboard.on('keydown-T', () => {
+    this.input.keyboard.on('keydown-V', () => {
       if (this.confirmAction || this.testing) return;
-      this.roomTypeIndex = (this.roomTypeIndex + 1) % ROOM_TYPES.length;
-      this._updateInfoBar();
+      this._startTest();
     });
-    this.input.keyboard.on('keydown-F', () => {
-      if (this.confirmAction || this.testing) return;
-      this.floorThemeIndex = (this.floorThemeIndex + 1) % FLOOR_THEMES.length;
-      this._tilesetIndex = 0;
-      this._refreshTilesets();
-      this._drawEdgeTiles();
-      this._redrawTiles();
-      this._drawTilePalette();
-      this._updateInfoBar();
-    });
-    this.input.keyboard.on('keydown-8', () => {
-      if (this.confirmAction || this.testing) return;
-      if (this._availableTilesets.length > 1) {
-        this._tilesetIndex = (this._tilesetIndex + 1) % this._availableTilesets.length;
-        this._drawEdgeTiles();
-        this._redrawTiles();
-        this._drawTilePalette();
-        this._updateInfoBar();
-      }
-    });
-    this.input.keyboard.on('keydown-Q', () => {
-      if (this.confirmAction || this.testing) return;
-      if (this.tileMode) {
-        this.selectedTile = (this.selectedTile - 1 + MAX_TILE_ID + 1) % (MAX_TILE_ID + 1);
-        this._drawTilePalette(); this._updateInfoBar();
-      } else if (this.selectedType === 'spawner') {
-        this.spawnerEnemy = this.spawnerEnemy === 'crawler' ? 'shade' : this.spawnerEnemy === 'shade' ? 'shambler' : 'crawler';
-        this._updateInfoBar();
-      }
-    });
-    this.input.keyboard.on('keydown-E', () => {
-      if (this.confirmAction || this.testing) return;
-      if (this.tileMode) {
-        this.selectedTile = (this.selectedTile + 1) % (MAX_TILE_ID + 1);
-        this._drawTilePalette(); this._updateInfoBar();
-      } else if (this.selectedType === 'spawner') {
-        this.spawnerEnemy = this.spawnerEnemy === 'crawler' ? 'shade' : this.spawnerEnemy === 'shade' ? 'shambler' : 'crawler';
-        this._updateInfoBar();
-      }
-    });
-    this.input.keyboard.on('keydown-OPEN_BRACKET', () => {
-      if (this.confirmAction || this.testing) return;
-      if (this.tileMode) { this.selectedTile = Math.max(0, this.selectedTile - 1); this._drawTilePalette(); this._updateInfoBar(); }
-      else if (this.selectedType === 'spawner') { this.spawnerCount = Math.max(1, this.spawnerCount - 1); this._updateInfoBar(); }
-    });
-    this.input.keyboard.on('keydown-CLOSED_BRACKET', () => {
-      if (this.confirmAction || this.testing) return;
-      if (this.tileMode) { this.selectedTile = Math.min(MAX_TILE_ID, this.selectedTile + 1); this._drawTilePalette(); this._updateInfoBar(); }
-      else if (this.selectedType === 'spawner') { this.spawnerCount = Math.min(10, this.spawnerCount + 1); this._updateInfoBar(); }
-    });
-    this.input.keyboard.on('keydown-C', () => {
-      if (this.confirmAction || this.testing) return;
-      if (this.objects.length === 0 && Object.keys(this.tiles).length === 0) return;
-      this.confirmAction = 'clear'; this._updateInfoBar();
-    });
-    this.input.keyboard.on('keydown-X', () => { if (!this.confirmAction && !this.testing) this._export(); });
-    this.input.keyboard.on('keydown-I', () => { if (!this.confirmAction && !this.testing) this._import(); });
-    this.input.keyboard.on('keydown-V', () => { if (!this.confirmAction && !this.testing) this._startTest(); });
     this.input.keyboard.on('keydown-ESC', () => {
-      if (this.confirmAction) { this.confirmAction = null; this._updateInfoBar(); return; }
+      if (this.confirmAction) { this.confirmAction = null; this._drawConfirmOverlay(); return; }
       if (this.testing) { this._stopTest(); return; }
-      this.confirmAction = 'menu'; this._updateInfoBar();
+      if (this.openCategory !== null) { this._closeCategory(); return; }
+      this._confirmMenu();
     });
   }
 
-  // --- Placement ---
+  _isInPanelHitArea(x, y) {
+    if (!this._panelHitAreas) return false;
+    for (const a of this._panelHitAreas) {
+      if (x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h) return true;
+    }
+    return false;
+  }
+
+  // ===========================================================================
+  // CONFIRMATION OVERLAYS
+  // ===========================================================================
+
+  _confirmClear() {
+    if (this.objects.length === 0 && Object.keys(this.tiles).length === 0) return;
+    this.confirmAction = 'clear';
+    this._drawConfirmOverlay();
+  }
+
+  _confirmMenu() {
+    this.confirmAction = 'menu';
+    this._drawConfirmOverlay();
+  }
+
+  _drawConfirmOverlay() {
+    if (this.confirmElements) this.confirmElements.forEach(e => e.destroy());
+    this.confirmElements = [];
+    if (!this.confirmAction) return;
+
+    const overlay = this.add.rectangle(ROOM_W / 2, ROOM_H / 2, ROOM_W, ROOM_H, 0x000000, 0.7);
+    overlay.setDepth(200);
+    const msg = this.confirmAction === 'clear'
+      ? 'Clear ALL objects + tiles?'
+      : 'Return to menu? Unsaved changes will be lost.';
+    const text = this.add.text(ROOM_W / 2, ROOM_H / 2 - 20, msg, {
+      fontFamily: 'Courier New, monospace', fontSize: '20px', color: '#facc15', fontStyle: 'bold',
+      stroke: '#000', strokeThickness: 4,
+    }).setOrigin(0.5).setDepth(201);
+    const hint = this.add.text(ROOM_W / 2, ROOM_H / 2 + 20, '[Y] yes   [N] no', {
+      fontFamily: 'Courier New, monospace', fontSize: '16px', color: '#e4e4e7',
+    }).setOrigin(0.5).setDepth(201);
+    this.confirmElements.push(overlay, text, hint);
+  }
+
+  // ===========================================================================
+  // PLACEMENT (unchanged logic)
+  // ===========================================================================
 
   _snap(v) { return Math.floor(v / GRID) * GRID; }
   _isEdgeCell(sx, sy) { return sx < GRID || sx >= ROOM_W - GRID || sy < GRID || sy >= ROOM_H - GRID; }
 
   _placeAt(x, y) {
-    if (y > ROOM_H - 60 || y < 45) return;
+    if (y > ROOM_H - BOTTOM_BAR_H - 10 || y < TOP_BAR_H + 10) return;
     const sx = this._snap(x), sy = this._snap(y);
     if (sx < 0 || sx >= ROOM_W || sy < 0 || sy >= ROOM_H) return;
     if (this._isEdgeCell(sx, sy)) return;
 
-    if (this.tileMode) {
-      // Paint tile — tiles stack (array per cell)
+    if (this.selectedType === 'tile') {
       const cellKey = `${sx},${sy}`;
       if (!this.tiles[cellKey]) this.tiles[cellKey] = [];
       this.tiles[cellKey].push({ t: this.selectedTile, layer: this.tileLayer_mode });
       this._redrawTiles();
-      this._redrawObjects(); // walls may need hiding
+      this._redrawObjects();
       return;
     }
 
-    // Object placement — no duplicates
     const existing = this.objects.findIndex(o => o.x === sx && o.y === sy);
     if (existing >= 0) return;
     if (this.selectedType === 'boss') {
@@ -529,7 +884,7 @@ export default class EditorScene extends Phaser.Scene {
       this._redrawObjects();
     }
     const obj = { type: this.selectedType, x: sx, y: sy };
-    if (this.selectedType === 'spawner') { obj.enemy = this.spawnerEnemy; obj.count = this.spawnerCount; }
+    if (this.selectedType === 'spawner') { obj.enemy = this.selectedEnemy; obj.count = this.spawnerCount; }
     if (['wall', 'trap', 'prop'].includes(this.selectedType)) { obj.w = GRID; obj.h = GRID; }
     this.objects.push(obj);
     this._redrawObjects();
@@ -538,19 +893,12 @@ export default class EditorScene extends Phaser.Scene {
   _deleteAt(x, y) {
     const sx = this._snap(x), sy = this._snap(y);
     const cellKey = `${sx},${sy}`;
-
-    // Delete top tile if present (pop the last tile in the stack)
     if (this.tiles[cellKey] && this.tiles[cellKey].length > 0) {
       this.tiles[cellKey].pop();
-      // If only the default floor tile remains, remove the cell entirely
-      if (this.tiles[cellKey].length === 0) {
-        delete this.tiles[cellKey];
-      }
+      if (this.tiles[cellKey].length === 0) delete this.tiles[cellKey];
       this._redrawTiles();
-      this._redrawObjects(); // walls may need unhiding
+      this._redrawObjects();
     }
-
-    // Delete object if present
     const idx = this.objects.findIndex(o => {
       if (o.type === 'wall' || o.type === 'trap' || o.type === 'prop')
         return sx >= o.x && sx < o.x + o.w && sy >= o.y && sy < o.y + o.h;
@@ -561,17 +909,17 @@ export default class EditorScene extends Phaser.Scene {
 
   _doClear() { this.objects = []; this.tiles = {}; this._redrawObjects(); this._redrawTiles(); }
 
-  // --- Rendering ---
+  // ===========================================================================
+  // RENDERING (unchanged)
+  // ===========================================================================
 
   _redrawTiles() {
     if (this.tileLayer) this.tileLayer.destroy(true);
     if (this.overlayTileSprites) this.overlayTileSprites.forEach(s => { if (s && s.active) s.destroy(); });
     this.overlayTileSprites = [];
-
     this.tileLayer = this.add.container(0, 0);
     this.tileLayer.setDepth(1);
 
-    // Helper to create a tile sprite
     const makeTileSprite = (x, y, tileId) => {
       const srcCol = tileId % TILESET_COLS;
       const srcRow = Math.floor(tileId / TILESET_COLS);
@@ -584,7 +932,6 @@ export default class EditorScene extends Phaser.Scene {
       return sprite;
     };
 
-    // Iterate all non-edge grid cells
     const cols = Math.floor(ROOM_W / GRID);
     const rows = Math.floor(ROOM_H / GRID);
     for (let gy = 1; gy < rows - 1; gy++) {
@@ -592,12 +939,8 @@ export default class EditorScene extends Phaser.Scene {
         const x = gx * GRID, y = gy * GRID;
         const cellKey = `${x},${y}`;
         const stack = this.tiles[cellKey];
-
-        // Always render the default floor tile first (lowest layer)
         const floorSprite = makeTileSprite(x, y, DEFAULT_FLOOR_TILE);
         this.tileLayer.add(floorSprite);
-
-        // Then render any user-placed tiles on top (bottom to top)
         if (stack && stack.length > 0) {
           for (const tileData of stack) {
             const sprite = makeTileSprite(x, y, tileData.t);
@@ -619,10 +962,8 @@ export default class EditorScene extends Phaser.Scene {
     const g = this.add.graphics();
     g.setDepth(50);
     for (const obj of this.objects) {
-      const item = PALETTE.find(p => p.key === obj.type);
-      const color = hexToInt(item?.color || '#ffffff');
+      const color = hexToInt(this._getObjectColor(obj.type));
       if (obj.type === 'wall') {
-        // Hide wall visual if any tile covers this cell
         const stack = this.tiles[`${obj.x},${obj.y}`];
         if (stack && stack.length > 0) continue;
         g.fillStyle(color, 0.8);
@@ -634,29 +975,47 @@ export default class EditorScene extends Phaser.Scene {
         g.fillRect(obj.x, obj.y, obj.w, obj.h);
         g.lineStyle(2, 0x0a0a0c, 1);
         g.strokeRect(obj.x, obj.y, obj.w, obj.h);
+      } else if (obj.type === 'spawner') {
+        const m = MONSTERS.find(x => x.enemy === obj.enemy);
+        const c = hexToInt(m?.color || '#f87171');
+        g.fillStyle(c, 0.9);
+        g.beginPath();
+        g.moveTo(obj.x, obj.y - 12); g.lineTo(obj.x + 12, obj.y);
+        g.lineTo(obj.x, obj.y + 12); g.lineTo(obj.x - 12, obj.y);
+        g.closePath(); g.fillPath();
+        g.lineStyle(2, 0x0a0a0c, 1); g.strokePath();
+        for (let i = 0; i < obj.count; i++) {
+          g.fillStyle(0xffffff, 0.8);
+          g.fillCircle(obj.x - 8 + i * 8, obj.y + 18, 2);
+        }
       } else {
-        g.fillStyle(color, 0.9);
+        const c = hexToInt(this._getObjectColor(obj.type));
+        g.fillStyle(c, 0.9);
         g.beginPath();
         g.moveTo(obj.x, obj.y - 12); g.lineTo(obj.x + 12, obj.y);
         g.lineTo(obj.x, obj.y + 12); g.lineTo(obj.x - 12, obj.y);
         g.closePath(); g.fillPath();
         g.lineStyle(2, 0x0a0a0c, 1); g.strokePath();
       }
-      if (obj.type === 'spawner')
-        for (let i = 0; i < obj.count; i++) {
-          g.fillStyle(0xffffff, 0.8);
-          g.fillCircle(obj.x - 8 + i * 8, obj.y + 18, 2);
-        }
     }
     this.objectGfx = g;
   }
 
-  // --- Export ---
+  _getObjectColor(type) {
+    if (type === 'spawner') return '#f87171';
+    if (type === 'item') return '#22c55e';
+    if (type === 'boss') return '#dc2626';
+    const obj = OBJECTS.find(o => o.type === type);
+    return obj?.color || '#ffffff';
+  }
+
+  // ===========================================================================
+  // EXPORT / IMPORT (unchanged)
+  // ===========================================================================
 
   _export() {
     const rt = ROOM_TYPES[this.roomTypeIndex];
     const ft = FLOOR_THEMES[this.floorThemeIndex];
-    // Convert tiles map to array (flattened, preserving stack order)
     const tileArray = [];
     for (const [key, stack] of Object.entries(this.tiles)) {
       const [x, y] = key.split(',').map(Number);
@@ -669,7 +1028,7 @@ export default class EditorScene extends Phaser.Scene {
       floorTheme: ft,
       type: rt,
       size: { w: ROOM_W, h: ROOM_H },
-      tileset: this.currentTileset,  // e.g. "tileset_gaol_1"
+      tileset: this.currentTileset,
       tiles: tileArray,
       objects: this.objects.map(o => ({ ...o })),
     };
@@ -679,17 +1038,10 @@ export default class EditorScene extends Phaser.Scene {
     const a = document.createElement('a');
     a.href = url; a.download = `${template.id}.json`; a.click();
     URL.revokeObjectURL(url);
-    const msg = this.add.text(ROOM_W / 2, ROOM_H / 2, 'EXPORTED!', {
-      fontFamily: 'Courier New, monospace', fontSize: '48px', color: '#22c55e',
-      fontStyle: 'bold', stroke: '#000', strokeThickness: 4,
-    }).setOrigin(0.5).setDepth(200);
-    this.tweens.add({ targets: msg, alpha: 0, duration: 1500, ease: 'Quad.out', onComplete: () => msg.destroy() });
+    this._showToast('EXPORTED!', '#22c55e');
   }
 
-  // --- Import ---
-
   _import() {
-    // Create a hidden file input, let the user select a JSON file, then load it.
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.json,application/json';
@@ -699,19 +1051,14 @@ export default class EditorScene extends Phaser.Scene {
     input.onchange = (e) => {
       const file = e.target.files[0];
       if (!file) { document.body.removeChild(input); return; }
-
       const reader = new FileReader();
       reader.onload = (ev) => {
         try {
           const data = JSON.parse(ev.target.result);
-
-          // Load room type
           if (data.type) {
             const idx = ROOM_TYPES.indexOf(data.type);
             if (idx >= 0) this.roomTypeIndex = idx;
           }
-
-          // Load floor theme
           if (data.floorTheme) {
             const fi = FLOOR_THEMES.indexOf(data.floorTheme);
             if (fi >= 0) {
@@ -721,11 +1068,7 @@ export default class EditorScene extends Phaser.Scene {
               this._drawEdgeTiles();
             }
           }
-
-          // Load objects
           this.objects = (data.objects || []).map(o => ({ ...o }));
-
-          // Load tiles (convert flat array back to stacked cell map)
           this.tiles = {};
           if (data.tiles) {
             for (const t of data.tiles) {
@@ -734,51 +1077,42 @@ export default class EditorScene extends Phaser.Scene {
               this.tiles[cellKey].push({ t: t.t, layer: t.layer || 'floor' });
             }
           }
-
-          // Redraw everything
           this._redrawTiles();
           this._redrawObjects();
-          this._redrawPalette();
-          this._drawTilePalette();
-          this._updateInfoBar();
-
-          // Show success message
-          const msg = this.add.text(ROOM_W / 2, ROOM_H / 2, 'IMPORTED!', {
-            fontFamily: 'Courier New, monospace', fontSize: '48px', color: '#22c55e',
-            fontStyle: 'bold', stroke: '#000', strokeThickness: 4,
-          }).setOrigin(0.5).setDepth(200);
-          this.tweens.add({ targets: msg, alpha: 0, duration: 1500, ease: 'Quad.out', onComplete: () => msg.destroy() });
-
+          this._drawBottomBar();
+          this._showToast('IMPORTED!', '#22c55e');
         } catch (err) {
           console.error('[Editor] Import failed:', err);
-          const msg = this.add.text(ROOM_W / 2, ROOM_H / 2, 'IMPORT FAILED!', {
-            fontFamily: 'Courier New, monospace', fontSize: '36px', color: '#ef4444',
-            fontStyle: 'bold', stroke: '#000', strokeThickness: 4,
-          }).setOrigin(0.5).setDepth(200);
-          this.tweens.add({ targets: msg, alpha: 0, duration: 2000, ease: 'Quad.out', onComplete: () => msg.destroy() });
+          this._showToast('IMPORT FAILED!', '#ef4444');
         }
         document.body.removeChild(input);
       };
       reader.readAsText(file);
     };
-
     input.click();
   }
 
-  // --- Test play ---
+  _showToast(text, color) {
+    const msg = this.add.text(ROOM_W / 2, ROOM_H / 2, text, {
+      fontFamily: 'Courier New, monospace', fontSize: '48px', color,
+      fontStyle: 'bold', stroke: '#000', strokeThickness: 4,
+    }).setOrigin(0.5).setDepth(300);
+    this.tweens.add({ targets: msg, alpha: 0, duration: 1500, ease: 'Quad.out', onComplete: () => msg.destroy() });
+  }
+
+  // ===========================================================================
+  // TEST MODE (unchanged logic, adapted to new UI)
+  // ===========================================================================
 
   _startTest() {
     this.testing = true;
+    this._closeCategory();
     this.gridGfx.setVisible(false);
-    // Keep edge tiles + painted tiles visible during test mode
     if (this.objectGfx) this.objectGfx.setVisible(false);
-    if (this.paletteElements) this.paletteElements.forEach(e => e.setVisible(false));
-    if (this.infoTexts) this.infoTexts.forEach(t => t.setVisible(false));
-    if (this.tilePaletteElements) this.tilePaletteElements.forEach(e => e.setVisible(false));
+    if (this.topBarElements) this.topBarElements.forEach(e => e.setVisible(false));
+    if (this.bottomBarElements) this.bottomBarElements.forEach(e => e.setVisible(false));
 
-    // No testFloor needed — the tile layer already provides the floor visual.
     this.physics.world.setBounds(0, 0, ROOM_W, ROOM_H);
-
     this.testWalls = this.physics.add.staticGroup();
     const wt = CONFIG.ROOM.WALL_THICKNESS;
     const wallColor = hexToInt(CONFIG.COLORS.WALL);
@@ -787,7 +1121,6 @@ export default class EditorScene extends Phaser.Scene {
     makeWall(ROOM_W / 2, ROOM_H - wt / 2, ROOM_W, wt);
     makeWall(wt / 2, ROOM_H / 2, wt, ROOM_H);
     makeWall(ROOM_W - wt / 2, ROOM_H / 2, wt, ROOM_H);
-
     for (const obj of this.objects) {
       if (obj.type === 'wall') {
         const r = this.add.rectangle(obj.x + obj.w / 2, obj.y + obj.h / 2, obj.w, obj.h, wallColor, 0);
@@ -797,17 +1130,15 @@ export default class EditorScene extends Phaser.Scene {
 
     this.testPlayer = new Player(this, ROOM_W / 2, ROOM_H / 2);
     this.physics.add.collider(this.testPlayer.sprite, this.testWalls);
-
     this.testEnemies = [];
-    this.testBoss = null;
     this.testPickups = [];
     for (const obj of this.objects) {
       if (obj.type === 'spawner') {
+        // Use the registry to find the right enemy class
+        const m = MONSTERS.find(x => x.enemy === obj.enemy);
+        const EnemyClass = m?.Class || Crawler;
         for (let i = 0; i < obj.count; i++) {
-          let enemy;
-          if (obj.enemy === 'shade') enemy = new Shade(this, obj.x + (i * 20), obj.y);
-          else if (obj.enemy === 'shambler') enemy = new Shambler(this, obj.x + (i * 20), obj.y);
-          else enemy = new Crawler(this, obj.x + (i * 20), obj.y);
+          const enemy = new EnemyClass(this, obj.x + (i * 20), obj.y);
           enemy.sprite.setDepth(3);
           this.testEnemies.push(enemy);
           this.physics.add.collider(enemy.sprite, this.testWalls);
@@ -843,10 +1174,8 @@ export default class EditorScene extends Phaser.Scene {
 
     this.gridGfx.setVisible(true);
     if (this.objectGfx) this.objectGfx.setVisible(true);
-    if (this.paletteElements) this.paletteElements.forEach(e => e.setVisible(true));
-    if (this.infoTexts) this.infoTexts.forEach(t => t.setVisible(true));
-    if (this.tilePaletteElements) this.tilePaletteElements.forEach(e => e.setVisible(true));
-    this._updateInfoBar();
+    this._drawTopBar();
+    this._drawBottomBar();
   }
 
   update() {
@@ -854,20 +1183,13 @@ export default class EditorScene extends Phaser.Scene {
       this.testPlayer.update();
       const time = this.time.now;
       for (const enemy of this.testEnemies) enemy.update(this.testPlayer, time);
-      // Update pickups (auto-collect potions)
-      for (const pickup of [...(this.testPickups || [])]) {
-        pickup.update(this.testPlayer);
-      }
-      // Depth-sort overlay tiles
+      for (const pickup of [...(this.testPickups || [])]) pickup.update(this.testPlayer);
       if (this.overlayTileSprites) {
         const playerFeetY = this.testPlayer.sprite.y + 20;
         for (const sprite of this.overlayTileSprites) {
           if (!sprite || !sprite.active) continue;
-          if (sprite._gridY >= playerFeetY) {
-            sprite.setDepth(7);
-          } else {
-            sprite.setDepth(2);
-          }
+          if (sprite._gridY >= playerFeetY) sprite.setDepth(7);
+          else sprite.setDepth(2);
         }
       }
     }

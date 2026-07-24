@@ -24,6 +24,9 @@ const STATE = {
 };
 
 export default class Shambler extends Enemy {
+  /** Editor metadata — used by entityRegistry to auto-add to the editor palette. */
+  static EDITOR_META = { label: 'Shambler', color: '#aab799', enemyType: 'shambler' };
+
   constructor(scene, x, y) {
     super(scene, x, y, {
       size: CONFIG.SHAMBLER.SIZE,

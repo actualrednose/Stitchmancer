@@ -7,6 +7,9 @@ import Enemy from './Enemy.js';
 import { CONFIG } from './config.js';
 
 export default class Shade extends Enemy {
+  /** Editor metadata — used by entityRegistry to auto-add to the editor palette. */
+  static EDITOR_META = { label: 'Shade', color: '#a78bfa', enemyType: 'shade' };
+
   constructor(scene, x, y) {
     super(scene, x, y, {
       size: CONFIG.SHADE.SIZE,

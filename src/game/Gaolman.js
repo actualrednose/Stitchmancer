@@ -18,6 +18,9 @@ import Enemy from './Enemy.js';
 import { CONFIG } from './config.js';
 
 export default class Gaolman extends Enemy {
+  /** Editor metadata — used by entityRegistry to auto-add to the editor palette. */
+  static EDITOR_META = { label: 'Gaolman', color: '#d4d4d8', enemyType: 'gaolman' };
+
   constructor(scene, x, y) {
     super(scene, x, y, {
       size: CONFIG.GAOLMAN.SIZE,

@@ -9,6 +9,9 @@ import audio from './AudioManager.js';
 import { spawnBurst } from './ParticleBurst.js';
 
 export default class HealthPotion {
+  /** Editor metadata — used by entityRegistry to auto-add to the editor palette. */
+  static EDITOR_META = { label: 'Health Potion', color: '#22c55e', itemType: 'potion' };
+
   constructor(scene, x, y) {
     this.scene = scene;
     this.collected = false;

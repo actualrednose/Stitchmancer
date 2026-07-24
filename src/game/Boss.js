@@ -4,6 +4,9 @@ import { CONFIG } from './config.js';
 import audio from './AudioManager.js';
 const STATE = { IDLE: 'idle', TELEGRAPH: 'telegraph', CHARGING: 'charging', ATTACK_RECOVERY: 'recovery' };
 export default class Boss extends Enemy {
+  /** Editor metadata — used by entityRegistry to auto-add to the editor palette. */
+  static EDITOR_META = { label: 'Boss (The Maw)', color: '#dc2626', enemyType: 'boss' };
+
   constructor(scene, x, y) {
     super(scene, x, y, { size: CONFIG.BOSS.SIZE, color: '#dc2626', hitColor: '#fecaca', maxHp: CONFIG.BOSS.MAX_HP, contactDamage: CONFIG.BOSS.CONTACT_DAMAGE, knockbackResist: CONFIG.BOSS.KNOCKBACK_RESIST, moveSpeed: CONFIG.BOSS.MOVE_SPEED });
     this.isBoss = true; this.state = STATE.IDLE; this.phase = 1; this.lastAttackAt = scene.time.now; this.attackCount = 0; this.stateUntil = 0;

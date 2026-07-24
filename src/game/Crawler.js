@@ -8,6 +8,9 @@ import Enemy from './Enemy.js';
 import { CONFIG } from './config.js';
 
 export default class Crawler extends Enemy {
+  /** Editor metadata — used by entityRegistry to auto-add to the editor palette. */
+  static EDITOR_META = { label: 'Crawler', color: '#f87171', enemyType: 'crawler' };
+
   constructor(scene, x, y) {
     super(scene, x, y, {
       size: CONFIG.CRAWLER.SIZE,
