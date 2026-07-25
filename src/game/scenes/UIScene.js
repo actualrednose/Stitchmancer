@@ -1,4 +1,4 @@
-import Phaser from '../phaserg.js';
+import Phaser from 'phaser';
 import { CONFIG, hexToInt } from '../config.js';
 export default class UIScene extends Phaser.Scene {
   constructor() { super({ key: 'UIScene', active: false }); }
@@ -9,10 +9,47 @@ export default class UIScene extends Phaser.Scene {
     this.cooldownGfx = this.add.graphics();  // per-frame redraw of cooldown bars
     this.floor = null; this.currentRoom = null; this.playerHp = 0; this.playerMaxHp = 1;
     this.leftGraft = null; this.rightGraft = null; this.headGraft = null; this.leftLegGraft = null; this.rightLegGraft = null;
+
+    // Create the HP text once (reused on every HP change instead of
+    // destroying + re-adding, which was causing per-frame allocations).
+    this._hpText = this.add.text(CONFIG.GAME_WIDTH / 2, 16 + 18 / 2, '0 / 0', {
+      fontFamily: 'Courier New, monospace', fontSize: '13px', color: '#e4e4e7', fontStyle: 'bold',
+    }).setOrigin(0.5).setDepth(10);
+
     const gs = this.scene.get('GameScene');
-    gs.events.on('room-entered', (p) => { this.floor = p.floor; this.currentRoom = p.room; this._drawMinimap(); });
-    gs.events.on('player-hp-changed', (p) => { this.playerHp = p.hp; this.playerMaxHp = p.max; this._drawHpBar(); });
-    gs.events.on('grafts-changed', (p) => { this.leftGraft = p.left; this.rightGraft = p.right; this.headGraft = p.head; this.leftLegGraft = p.leftLeg; this.rightLegGraft = p.rightLeg; this._drawGraftsPanel(); });
+
+    // Store handler refs so we can detach them on shutdown. Without this,
+    // quit→replay cycles accumulate stale listener sets on GameScene's
+    // emitter that reference destroyed UIScene state.
+    this._gsHandlers = {
+      'room-entered': (p) => { this.floor = p.floor; this.currentRoom = p.room; this._drawMinimap(); },
+      'player-hp-changed': (p) => { this.playerHp = p.hp; this.playerMaxHp = p.max; this._drawHpBar(); },
+      'grafts-changed': (p) => { this.leftGraft = p.left; this.rightGraft = p.right; this.headGraft = p.head; this.leftLegGraft = p.leftLeg; this.rightLegGraft = p.rightLeg; this._drawGraftsPanel(); },
+    };
+    for (const [evt, fn] of Object.entries(this._gsHandlers)) {
+      gs.events.on(evt, fn);
+    }
+
+    // Detach all GameScene listeners when this UIScene shuts down
+    // (scene.stop('UIScene') on quit-to-menu, or scene restart).
+    this.events.once('shutdown', () => {
+      if (this._gsHandlers) {
+        for (const [evt, fn] of Object.entries(this._gsHandlers)) {
+          gs.events.off(evt, fn);
+        }
+        this._gsHandlers = null;
+      }
+    });
+    // Also clean up if the UIScene is destroyed entirely
+    this.events.once('destroy', () => {
+      if (this._gsHandlers) {
+        for (const [evt, fn] of Object.entries(this._gsHandlers)) {
+          gs.events.off(evt, fn);
+        }
+        this._gsHandlers = null;
+      }
+    });
+
     if (gs.floor && gs.currentRoom && !this.floor) { this.floor = gs.floor; this.currentRoom = gs.currentRoom; this._drawMinimap(); }
     if (gs.player && !this.playerMaxHp) { this.playerHp = gs.player.hp; this.playerMaxHp = gs.player.maxHp; this._drawHpBar(); }
     if (gs.player?.grafts && !this.leftGraft) { this.leftGraft = gs.player.grafts.getPart('ARM_LEFT'); this.rightGraft = gs.player.grafts.getPart('ARM_RIGHT'); this.headGraft = gs.player.grafts.getPart('HEAD'); this.leftLegGraft = gs.player.grafts.getPart('LEG_LEFT'); this.rightLegGraft = gs.player.grafts.getPart('LEG_RIGHT'); this._drawGraftsPanel(); }
@@ -88,7 +125,32 @@ export default class UIScene extends Phaser.Scene {
     }
   }
 
-  _drawHpBar() { const g = this.hpGfx; g.clear(); if (this.playerMaxHp <= 0) return; const bw = 320, bh = 18, x = (CONFIG.GAME_WIDTH - bw) / 2, y = 16; g.fillStyle(0x27272a, 1); g.fillRect(x, y, bw, bh); g.lineStyle(2, 0x3f3f46, 1); g.strokeRect(x, y, bw, bh); const r = Math.max(0, this.playerHp / this.playerMaxHp); if (r > 0) { const fw = Math.floor((bw - 4) * r); let fc; if (r > 0.5) fc = 0x22c55e; else if (r > 0.25) fc = 0xeab308; else fc = 0xef4444; g.fillStyle(fc, 1); g.fillRect(x + 2, y + 2, fw, bh - 4); } if (this._hpText) this._hpText.destroy(); this._hpText = this.add.text(CONFIG.GAME_WIDTH / 2, y + bh / 2, `${this.playerHp} / ${this.playerMaxHp}`, { fontFamily: 'Courier New, monospace', fontSize: '13px', color: '#e4e4e7', fontStyle: 'bold' }).setOrigin(0.5).setDepth(10); }
+  _drawHpBar() {
+    const g = this.hpGfx;
+    g.clear();
+    if (this.playerMaxHp <= 0) return;
+    const bw = 320, bh = 18, x = (CONFIG.GAME_WIDTH - bw) / 2, y = 16;
+    g.fillStyle(0x27272a, 1);
+    g.fillRect(x, y, bw, bh);
+    g.lineStyle(2, 0x3f3f46, 1);
+    g.strokeRect(x, y, bw, bh);
+    const r = Math.max(0, this.playerHp / this.playerMaxHp);
+    if (r > 0) {
+      const fw = Math.floor((bw - 4) * r);
+      let fc;
+      if (r > 0.5) fc = 0x22c55e;
+      else if (r > 0.25) fc = 0xeab308;
+      else fc = 0xef4444;
+      g.fillStyle(fc, 1);
+      g.fillRect(x + 2, y + 2, fw, bh - 4);
+    }
+    // Reuse the existing text object instead of destroying + re-adding.
+    // This was a per-frame allocation on every HP change (hits, traps, heals).
+    if (this._hpText) {
+      this._hpText.setText(`${this.playerHp} / ${this.playerMaxHp}`);
+    }
+  }
+
   _drawGraftsPanel() { if (this._graftTexts) this._graftTexts.forEach(t => t.destroy()); this._graftTexts = []; const px = CONFIG.GAME_WIDTH - 16, py = 16, lh = 18; const entries = [{ label: 'Head', graft: this.headGraft }, { label: 'Q L arm', graft: this.leftGraft }, { label: 'E R arm', graft: this.rightGraft }, { label: 'L L leg', graft: this.leftLegGraft }, { label: 'R R leg', graft: this.rightLegGraft }]; entries.forEach((e, i) => { const y = py + i * lh; const lc = e.graft ? e.graft.color : '#52525b'; const an = e.graft ? e.graft.name : '-'; const t = this.add.text(px, y, `${e.label}:  ${an}`, { fontFamily: 'Courier New, monospace', fontSize: '12px', color: lc, fontStyle: 'bold' }).setOrigin(1, 0).setDepth(10); this._graftTexts.push(t); }); }
   _drawMinimap() {
     if (!this.floor || !this.currentRoom) return; const g = this.minimapGfx; g.clear();

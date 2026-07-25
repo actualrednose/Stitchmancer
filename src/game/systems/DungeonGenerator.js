@@ -16,6 +16,7 @@
  */
 
 import { CONFIG } from '../config.js';
+import { rng, reseed } from '../rng.js';
 
 // Cardinal directions: N=up, E=right, S=down, W=left
 const DIRS = [
@@ -70,11 +71,12 @@ export class Room {
  * Contains a Map of all rooms, plus keys for the start and boss rooms.
  */
 export class Floor {
-  constructor(rooms, startRoomKey, bossRoomKey, floorIndex) {
+  constructor(rooms, startRoomKey, bossRoomKey, floorIndex, seed) {
     this.rooms = rooms;               // Map<"gx,gy", Room>
     this.startRoomKey = startRoomKey;
     this.bossRoomKey = bossRoomKey;
     this.floorIndex = floorIndex;
+    this.seed = seed;                 // for debugging/reproduction
   }
 
   /** Get a room by grid coordinates, or null if none exists there. */
@@ -97,13 +99,19 @@ export class Floor {
  * Generate a complete floor layout.
  *
  * @param {number} floorIndex — which floor (1, 2, 3, ...)
+ * @param {number} [seed] — optional seed for reproducible layouts. If
+ *   omitted, a new random seed is generated and stored on the Floor.
  * @returns {Floor}
  */
-export function generateFloor(floorIndex = 1) {
+export function generateFloor(floorIndex = 1, seed) {
   const { MIN_ROOMS, MAX_ROOMS } = CONFIG.FLOOR;
 
+  // Seed the RNG for this floor — either with the provided seed (for
+  // reproducibility) or a fresh random one.
+  const actualSeed = (seed != null) ? seed : reseed();
+
   // Pick a random target room count within the configured range
-  const target = MIN_ROOMS + Math.floor(Math.random() * (MAX_ROOMS - MIN_ROOMS + 1));
+  const target = rng.int(MIN_ROOMS, MAX_ROOMS);
 
   const rooms = new Map();
   let nextId = 0;
@@ -129,8 +137,8 @@ export function generateFloor(floorIndex = 1) {
   while (rooms.size < target && attempts < maxAttempts) {
     attempts++;
     const allRooms = Array.from(rooms.values());
-    const seed = allRooms[Math.floor(Math.random() * allRooms.length)];
-    const dir = DIRS[Math.floor(Math.random() * DIRS.length)];
+    const seed = allRooms[rng.int(0, allRooms.length - 1)];
+    const dir = DIRS[rng.int(0, DIRS.length - 1)];
     const nx = seed.gx + dir.dx;
     const ny = seed.gy + dir.dy;
 
@@ -162,7 +170,7 @@ export function generateFloor(floorIndex = 1) {
   const contentRooms = Array.from(rooms.values()).filter(r => !r.isStart && !r.isBoss);
   assignRoomTypes(contentRooms);
 
-  return new Floor(rooms, startRoomKey, bossRoomKey, floorIndex);
+  return new Floor(rooms, startRoomKey, bossRoomKey, floorIndex, actualSeed);
 }
 
 /**
@@ -194,7 +202,7 @@ function assignRoomTypes(contentRooms) {
 
   // Fisher-Yates shuffle
   for (let i = types.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = rng.int(0, i);
     [types[i], types[j]] = [types[j], types[i]];
   }
 

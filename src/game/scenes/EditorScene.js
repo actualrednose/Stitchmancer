@@ -21,7 +21,7 @@
  *   ESC : menu / exit test / close panel
  */
 
-import Phaser from '../phaserg.js';
+import Phaser from 'phaser';
 import { CONFIG, hexToInt } from '../config.js';
 import Crawler from '../Crawler.js';
 import Shade from '../Shade.js';
@@ -1153,9 +1153,29 @@ export default class EditorScene extends Phaser.Scene {
     input.style.display = 'none';
     document.body.appendChild(input);
 
+    // Clean up the <input> from the DOM. Called on success, error, AND cancel.
+    // Without this, cancelling the file picker leaks a DOM node (onchange
+    // never fires on cancel in most browsers).
+    let cleanedUp = false;
+    const cleanup = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      window.removeEventListener('focus', onFocus);
+      if (input.parentNode) input.parentNode.removeChild(input);
+    };
+    // oncancel fires in modern browsers when the user dismisses the picker
+    input.oncancel = cleanup;
+    // window.focus fires when the picker dialog closes without selection
+    // (fallback for browsers that don't fire oncancel)
+    const onFocus = () => setTimeout(() => {
+      // Give onchange a chance to fire first; if it didn't, clean up
+      if (!cleanedUp && !input.value) cleanup();
+    }, 200);
+    window.addEventListener('focus', onFocus);
+
     input.onchange = (e) => {
       const file = e.target.files[0];
-      if (!file) { document.body.removeChild(input); return; }
+      if (!file) { cleanup(); return; }
       const reader = new FileReader();
       reader.onload = (ev) => {
         try {
@@ -1190,7 +1210,7 @@ export default class EditorScene extends Phaser.Scene {
           console.error('[Editor] Import failed:', err);
           this._showToast('IMPORT FAILED!', '#ef4444');
         }
-        document.body.removeChild(input);
+        cleanup();
       };
       reader.readAsText(file);
     };

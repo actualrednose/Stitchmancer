@@ -54,6 +54,17 @@ export default class Enemy {
     // enemies in a room don't wobble in sync.
     this._walkPhase = Math.random() * Math.PI * 2;
     this._walkRotation = 0;
+
+    // Physics colliders/overlaps created for this enemy (e.g., boss-summoned
+    // crawlers get a per-enemy overlap with the player). Stored so they can
+    // be destroyed in destroy() — otherwise they linger in physics.world.colliders
+    // referencing a destroyed sprite.
+    this._colliders = [];
+  }
+
+  /** Register a physics collider/overlap for cleanup on destroy(). */
+  registerCollider(collider) {
+    if (collider) this._colliders.push(collider);
   }
 
   get x() { return this.sprite.x; }
@@ -107,6 +118,14 @@ export default class Enemy {
   }
 
   destroy() {
+    // Clean up any registered colliders/overlaps so they don't linger in
+    // physics.world.colliders referencing a destroyed sprite.
+    if (this._colliders) {
+      for (const c of this._colliders) {
+        if (c && typeof c.destroy === 'function') c.destroy();
+      }
+      this._colliders = [];
+    }
     if (this.sprite && this.sprite.active) this.sprite.destroy();
     if (this.shadow && this.shadow.active) this.shadow.destroy();
   }

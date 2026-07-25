@@ -89,5 +89,16 @@ export const CONFIG = {
     LOCKED_DOOR: '#dc2626', PICKUP: '#facc15', PICKUP_ARM: '#facc15',
     ACCENT: '#a78bfa', TEXT: '#e4e4e7', MUTED: '#71717a',
     GAOLMAN_GRAFT: '#60a5fa',  // blue tint for Gaolman grafts on player body
-  }
+  },
+  CONTROLS: [
+    'WASD — move     |     Mouse — aim     |     Q — left arm     |     E — right arm',
+    'G — graft to slot     |     F — graft to other arm',
+    'Shift — leap (left leg)     |     Ctrl — leap (right leg)     |     H — consume graft (Shambler Head)',
+    'Esc — pause     |     R — restart (after death/boss)',
+    '',
+    'Arms: fireballs, web shots, bone throws. Legs: speed, HP, leaping, trap resistance.',
+    'Heads: damage, defense, attack range, graft-consuming. Kill enemies to claim their parts.',
+    'Enemy rooms lock until cleared. Treasure rooms contain health potions.',
+    'Find the boss room (red door frame) and defeat The Maw to complete the floor.',
+  ],
 };
