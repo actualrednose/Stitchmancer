@@ -14,6 +14,7 @@ import BodyPartPickup from '../BodyPartPickup.js';
 import HealthPotion from '../HealthPotion.js';
 import { generateFloor } from '../systems/DungeonGenerator.js';
 import { rollBodyPart, rollEnemyDrop } from '../data/bodyParts.js';
+import { getGraftFlavor } from '../data/graftFlavor.js';
 import { GraftManager, SLOT } from '../systems/GraftManager.js';
 import audio from '../AudioManager.js';
 import { spawnBurst } from '../ParticleBurst.js';
@@ -494,6 +495,78 @@ export default class GameScene extends Phaser.Scene {
   }
 
   onBossKilled(boss) { const i = this.enemies.indexOf(boss); if (i >= 0) this.enemies.splice(i, 1); this.boss = null; this.bossDefeated = true; this.stats.enemiesKilled++; this.burst(boss.x, boss.y, '#dc2626', CONFIG.JUICE.PARTICLES.BOSS_DEATH); audio.play('bossDeath'); this.shake(CONFIG.JUICE.SCREEN_SHAKE.BOSS_DEATH.duration, CONFIG.JUICE.SCREEN_SHAKE.BOSS_DEATH.intensity); this.hitStop(CONFIG.JUICE.HIT_STOP.BOSS_DEATH); if (this.currentRoom.type === 'BOSS') { this.currentRoom.cleared = true; this.locked = false; this._clearLockedDoors(); } const part = rollBodyPart(); const pickup = new BodyPartPickup(this, boss.x, boss.y, part); this.pickups.push(pickup); if (this.currentRoom.droppedPickups) this.currentRoom.droppedPickups.push({ kind: 'part', x: boss.x, y: boss.y, part }); this._showMvpComplete(); }
+
+  /**
+   * Show a graft pickup notification. The graft's title (e.g. "Arm of the
+   * Shambler") appears in the graft's color, with the description below in
+   * white. The popup fades in, holds for ~1.5s, then fades out and slides up.
+   * Multiple notifications stack vertically so they don't overlap.
+   */
+  _showGraftNotification(part) {
+    const { WIDTH: RW, HEIGHT: RH } = CONFIG.ROOM;
+    const flavor = getGraftFlavor(part);
+    const color = part.color || CONFIG.COLORS.PICKUP;
+
+    // Stack notifications vertically — track how many are currently active
+    if (!this._activeNotifications) this._activeNotifications = [];
+    const stackIndex = this._activeNotifications.length;
+    const baseY = RH / 2 - 80 + stackIndex * 80;
+
+    // Container so we can animate title + description together
+    const container = this.add.container(RW / 2, baseY);
+    container.setDepth(500);
+    container.setAlpha(0);
+
+    // Title — graft color, bold
+    const title = this.add.text(0, 0, flavor.title, {
+      fontFamily: 'Courier New, monospace', fontSize: '28px',
+      color, fontStyle: 'bold', stroke: '#000', strokeThickness: 4,
+    }).setOrigin(0.5).setDepth(501);
+    container.add(title);
+
+    // Description — white, smaller, below the title
+    const desc = this.add.text(0, 28, flavor.description, {
+      fontFamily: 'Courier New, monospace', fontSize: '16px',
+      color: '#e4e4e7', stroke: '#000', strokeThickness: 3,
+    }).setOrigin(0.5).setDepth(501);
+    container.add(desc);
+
+    // Track this notification
+    const notif = { container, baseY };
+    this._activeNotifications.push(notif);
+
+    // Animate: fade in (200ms) → hold (1300ms) → fade out + slide up (500ms)
+    this.tweens.add({
+      targets: container,
+      alpha: { from: 0, to: 1 },
+      duration: 200,
+      ease: 'Quad.out',
+      onComplete: () => {
+        this.tweens.add({
+          targets: container,
+          y: baseY - 30,
+          alpha: { from: 1, to: 0 },
+          duration: 500,
+          delay: 1300,
+          ease: 'Quad.in',
+          onComplete: () => {
+            container.destroy();
+            // Remove from active list and re-stack remaining notifications
+            if (this._activeNotifications) {
+              const idx = this._activeNotifications.indexOf(notif);
+              if (idx >= 0) this._activeNotifications.splice(idx, 1);
+              // Re-stack remaining notifications to fill the gap
+              for (let i = 0; i < this._activeNotifications.length; i++) {
+                const n = this._activeNotifications[i];
+                n.baseY = RH / 2 - 80 + i * 80;
+                this.tweens.add({ targets: n.container, y: n.baseY, duration: 200, ease: 'Quad.out' });
+              }
+            }
+          },
+        });
+      },
+    });
+  }
 
   _showMvpComplete() { const { WIDTH: RW, HEIGHT: RH } = CONFIG.ROOM; const overlay = this.add.rectangle(RW / 2, RH / 2, RW, RH, 0x000000, 0.8); overlay.setDepth(1000); this.add.text(RW / 2, RH / 2 - 140, 'THE MAW DEFEATED', { fontFamily: 'Courier New, monospace', fontSize: '56px', color: '#facc15', fontStyle: 'bold', stroke: '#000', strokeThickness: 6 }).setOrigin(0.5).setDepth(1001); this.add.text(RW / 2, RH / 2 - 70, 'MVP COMPLETE', { fontFamily: 'Courier New, monospace', fontSize: '36px', color: '#a78bfa', fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5).setDepth(1001); const s = this.stats; this.add.text(RW / 2, RH / 2 + 10, [`floor reached: ${s.floorReached}`, `rooms visited: ${s.roomsVisited}`, `enemies killed: ${s.enemiesKilled}`, `grafts collected: ${s.graftsCollected}`], { fontFamily: 'Courier New, monospace', fontSize: '18px', color: '#e4e4e7', align: 'left', lineSpacing: 6 }).setOrigin(0.5).setDepth(1001); this.add.text(RW / 2, RH / 2 + 110, '[ R ] restart       [ ESC ] back to menu', { fontFamily: 'Courier New, monospace', fontSize: '18px', color: '#a1a1aa' }).setOrigin(0.5).setDepth(1001); }
   onPlayerDeath() { audio.play('death'); this.shake(CONFIG.JUICE.SCREEN_SHAKE.PLAYER_DEATH.duration, CONFIG.JUICE.SCREEN_SHAKE.PLAYER_DEATH.intensity); const { WIDTH: RW, HEIGHT: RH } = CONFIG.ROOM; const overlay = this.add.rectangle(RW / 2, RH / 2, RW, RH, 0x000000, 0.7); overlay.setDepth(1000); this.add.text(RW / 2, RH / 2 - 120, 'YOU DIED', { fontFamily: 'Courier New, monospace', fontSize: '72px', color: '#ef4444', fontStyle: 'bold', stroke: '#000', strokeThickness: 6 }).setOrigin(0.5).setDepth(1001); const s = this.stats; this.add.text(RW / 2, RH / 2 + 10, [`floor reached: ${s.floorReached}`, `rooms visited: ${s.roomsVisited}`, `enemies killed: ${s.enemiesKilled}`, `grafts collected: ${s.graftsCollected}`], { fontFamily: 'Courier New, monospace', fontSize: '18px', color: '#a1a1aa', align: 'left', lineSpacing: 6 }).setOrigin(0.5).setDepth(1001); this.add.text(RW / 2, RH / 2 + 110, '[ R ] restart       [ ESC ] back to menu', { fontFamily: 'Courier New, monospace', fontSize: '18px', color: '#e4e4e7' }).setOrigin(0.5).setDepth(1001); }

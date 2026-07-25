@@ -118,6 +118,11 @@ export default class BodyPartPickup {
     });
     audio.play('graftPickup');
 
+    // Show the graft pickup notification (title + description)
+    if (this.scene._showGraftNotification) {
+      this.scene._showGraftNotification(this.part);
+    }
+
     // Limb-swap-drop: if there was a previously equipped part, drop it
     if (prev) {
       const droppedPickup = new BodyPartPickup(this.scene, player.sprite.x, player.sprite.y, prev);
