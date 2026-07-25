@@ -86,12 +86,12 @@ export const CONFIG = {
     RECOVERY_DURATION: 900,     // ms after a strike before resuming chase
   },
   MAIDEN: {
-    SIZE: 40,                   // visual hitbox size (slightly larger — bulky)
+    SIZE: 54,                   // 1.5x the standard enemy size (36 * 1.5)
     MOVE_SPEED: 45,             // very slow — carries heavy maces
     MAX_HP: 55,                 // very tanky
     CONTACT_DAMAGE: 8,          // low body contact damage — maces are the threat
     KNOCKBACK: 200,
-    SPRITE_SCALE: 1.5,          // 27x54 sprite * 1.5 = 40.5x81 rendered
+    SPRITE_SCALE: 2,            // 27x54 sprite * 2 = 54x108 rendered (1.5x Gaolman's 36x72)
     SPAWN_WEIGHT: 0.08,         // rare
     // Shoulder anchors: offset from sprite center (in source pixels) where
     // the maces attach. Red dots are at (6, 25) and (19, 25) in the 27×54
@@ -102,23 +102,18 @@ export const CONFIG = {
     RIGHT_SHOULDER_DX: 5.5,
     RIGHT_SHOULDER_DY: -2,
     // Flail (Maiden_Flail.png): 9×19 sprite. The dark connection dot is at
-    // (4, 0) — top center. When rendered, the flail hangs from its top, so
-    // the visual center of the mace head is below the connection point.
-    FLAIL_SCALE: 1.5,           // 9x19 * 1.5 = 13.5x28.5 rendered
+    // (4, 0) — top center. The mace is rigidly attached to the shoulder
+    // (no rope/chain) and orbits at SPIN_RADIUS during spin.
+    FLAIL_SCALE: 2,             // 9x19 * 2 = 18x38 rendered
     FLAIL_CONNECT_DX: 4,        // connection dot in source pixels (top center)
     FLAIL_CONNECT_DY: 0,
-    FLAIL_CHAIN_LENGTH: 36,     // px from shoulder to flail connection point
-    FLAIL_CHAIN_SEGMENTS: 6,    // segments in the verlet chain
-    FLAIL_CHAIN_DRAG: 0.88,     // verlet velocity retention
-    FLAIL_CHAIN_WIDTH: 2,       // line width for chain rendering
-    FLAIL_CHAIN_COLOR: 0x52525b, // dark gray chain
-    SPIN_RADIUS: 50,            // px from shoulder that the mace orbits during spin
+    SPIN_RADIUS: 65,            // px from shoulder that the mace orbits during spin
     SPIN_SPEED: 9,              // rad/sec — full rotation every ~0.7s
     SPIN_DURATION: 2000,        // ms the maces spin (per the spec)
     SPIN_DAMAGE: 16,            // damage per mace hit during spin
     SPIN_HIT_COOLDOWN: 300,     // ms between damage ticks per mace (per mace)
     COOLDOWN_DURATION: 1500,    // ms after spinning before she can spin again
-    ATTACK_RANGE: 200,          // distance at which she starts spinning
+    ATTACK_RANGE: 220,          // distance at which she starts spinning
   },
   SHADE: { SIZE: 36, MOVE_SPEED: 160, MAX_HP: 22, CONTACT_DAMAGE: 8, KNOCKBACK: 240, PROJECTILE_DAMAGE: 10, PROJECTILE_SPEED: 320, PROJECTILE_LIFETIME: 1800, SHOOT_COOLDOWN: 1500, PREFERRED_DISTANCE: 280, STRAFE_JITTER: 0.4, SPAWN_WEIGHT: 0.4 },
   WEB_SHOT: { SIZE: 14, SPEED: 560, DAMAGE: 14, LIFETIME: 900, COOLDOWN: 480, SLOW_FACTOR: 0.4, SLOW_DURATION: 1800 },

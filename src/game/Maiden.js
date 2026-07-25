@@ -2,23 +2,24 @@
  * Maiden.js — slow, very tanky enemy with two spinning mace arms.
  *
  * Behavior:
- *   1. CHASE: moves slowly toward the player. Two flails hang from her
- *      shoulders via verlet chains, swinging naturally as she moves.
- *   2. SPIN: when within ATTACK_RANGE, both flails spin in a circle
- *      around their shoulder connection points. Each mace deals damage
- *      on contact with the player. Spins for SPIN_DURATION (2s).
- *   3. COOLDOWN: flails stop spinning and hang limp for COOLDOWN_DURATION
- *      (1.5s), then she resumes chasing and can spin again.
+ *   1. CHASE: moves slowly toward the player. Two maces hang rigidly
+ *      from her shoulders at a resting angle.
+ *   2. SPIN: when within ATTACK_RANGE, both maces spin in a circle
+ *      around their shoulder connection points. She KEEPS WALKING
+ *      toward the player during the spin. Each mace deals damage on
+ *      contact. Spins for SPIN_DURATION (2s).
+ *   3. COOLDOWN: maces stop spinning and return to resting position
+ *      for COOLDOWN_DURATION (1.5s), then she can spin again.
  *
- * Each flail is a verlet chain (like the Tormentor's whip) with a mace
- * sprite at the tip. The chain connects the shoulder (red dot on the
- * Maiden sprite) to the flail's connection point (dark dot at the top
- * of the flail sprite). During SPIN, the chain's tip is overridden to
- * orbit the shoulder at SPIN_RADIUS.
+ * The maces are rigidly attached to the shoulders (no rope/chain).
+ * They orbit the shoulder at SPIN_RADIUS during spin, and hang at a
+ * fixed resting angle when not spinning. The mace sprite rotates to
+ * face outward from the shoulder.
  *
- * Visual: uses the Maiden sprite (27×54 PNG, scaled 1.5× = 40.5×81).
- * Two Maiden_Flail sprites (9×19, scaled 1.5× = 13.5×28.5) render at
- * the tip of each chain. Tinted white on hit, blue when slowed.
+ * Visual: uses the Maiden sprite (27×54 PNG, scaled 2× = 54×108 — 1.5×
+ * the size of standard enemies). Two Maiden_Flail sprites (9×19, scaled
+ * 2× = 18×38) render at each mace position. Tinted white on hit, blue
+ * when slowed.
  */
 
 import Enemy from './Enemy.js';
@@ -32,34 +33,25 @@ const STATE = {
 };
 
 /**
- * A single flail arm: verlet chain from shoulder to mace tip, with a
- * sprite at the tip. During SPIN, the tip orbits the shoulder.
+ * A single mace arm: rigid mace that orbits the shoulder during spin.
+ * No rope/chain — the mace is positioned directly at
+ * shoulder + (cos(angle) * radius, sin(angle) * radius).
  */
-class FlailArm {
+class MaceArm {
   constructor(scene, shoulderOffsetX, shoulderOffsetY, startPhase) {
     this.scene = scene;
     this.shoulderOffsetX = shoulderOffsetX;  // source-pixel offset from sprite center
     this.shoulderOffsetY = shoulderOffsetY;
-    this.phase = startPhase;  // initial spin angle (radians)
+    this.phase = startPhase;  // current spin angle (radians)
     this.lastHitAt = 0;       // for per-mace damage cooldown
 
-    // Verlet chain: point 0 = shoulder (pinned), points 1..N = chain, tip = mace
-    this.segs = [];
-    for (let i = 0; i < CONFIG.MAIDEN.FLAIL_CHAIN_SEGMENTS; i++) {
-      this.segs.push({ x: 0, y: 0, ox: 0, oy: 0 });
-    }
-
-    // Mace sprite at the tip
+    // Mace sprite
     this.sprite = scene.add.sprite(0, 0, 'maiden_flail');
     this.sprite.setScale(CONFIG.MAIDEN.FLAIL_SCALE);
     this.sprite.setDepth(4);  // above enemy sprite (3)
-
-    // Chain graphics
-    this.chainGfx = scene.add.graphics();
-    this.chainGfx.setDepth(3.5);
   }
 
-  /** Get the world position of the shoulder (pinned point). */
+  /** Get the world position of the shoulder (attachment point). */
   getShoulderWorld(maiden) {
     const cfg = CONFIG.MAIDEN;
     const scale = cfg.SPRITE_SCALE;
@@ -70,108 +62,40 @@ class FlailArm {
     };
   }
 
-  /** Get the world position of the mace tip (for collision checks). */
-  getTipWorld() {
-    const tip = this.segs[this.segs.length - 1];
-    return { x: tip.x, y: tip.y };
+  /** Get the world position of the mace (for collision checks). */
+  getMaceWorld() {
+    return { x: this.sprite.x, y: this.sprite.y };
   }
 
   /**
-   * Update the verlet chain. The shoulder (segment 0) is pinned to the
-   * shoulder world position. Other segments follow via distance constraints.
-   * During SPIN, the tip is overridden to orbit the shoulder.
+   * Update the mace position. During spin, orbit the shoulder at SPIN_RADIUS.
+   * When not spinning, hang at a resting angle (pointing down and outward).
    */
   update(maiden, isSpinning, time) {
     const cfg = CONFIG.MAIDEN;
-    const segs = this.segs;
     const shoulder = this.getShoulderWorld(maiden);
     const dt = Math.min(this.scene.game.loop.delta / 1000, 0.05);
 
-    // --- Verlet integration for segments 1..N ---
-    for (let i = 1; i < segs.length; i++) {
-      const s = segs[i];
-      const vx = (s.x - s.ox) * cfg.FLAIL_CHAIN_DRAG;
-      const vy = (s.y - s.oy) * cfg.FLAIL_CHAIN_DRAG;
-      s.ox = s.x;
-      s.oy = s.y;
-      s.x += vx;
-      s.y += vy;
-      // Gravity — maces sag when not spinning
-      if (!isSpinning) s.y += 60 * dt;
-    }
-
-    // --- Pin segment 0 to shoulder ---
-    segs[0].x = shoulder.x;
-    segs[0].y = shoulder.y;
-    segs[0].ox = shoulder.x;
-    segs[0].oy = shoulder.y;
-
-    // --- Distance constraints ---
-    const segLen = cfg.FLAIL_CHAIN_LENGTH / (segs.length - 1);
-    for (let iter = 0; iter < 3; iter++) {
-      for (let i = 1; i < segs.length; i++) {
-        const a = segs[i - 1];
-        const b = segs[i];
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const dist = Math.max(Math.hypot(dx, dy), 0.001);
-        const diff = (dist - segLen) / dist;
-        if (i === 1) {
-          b.x -= dx * diff;
-          b.y -= dy * diff;
-        } else {
-          a.x += dx * diff * 0.5;
-          a.y += dy * diff * 0.5;
-          b.x -= dx * diff * 0.5;
-          b.y -= dy * diff * 0.5;
-        }
-      }
-    }
-
-    // --- Spin: override the tip to orbit the shoulder ---
     if (isSpinning) {
+      // Orbit the shoulder
       this.phase += cfg.SPIN_SPEED * dt;
-      const tip = segs[segs.length - 1];
-      tip.x = shoulder.x + Math.cos(this.phase) * cfg.SPIN_RADIUS;
-      tip.y = shoulder.y + Math.sin(this.phase) * cfg.SPIN_RADIUS;
-      tip.ox = tip.x;
-      tip.oy = tip.y;
+      this.sprite.x = shoulder.x + Math.cos(this.phase) * cfg.SPIN_RADIUS;
+      this.sprite.y = shoulder.y + Math.sin(this.phase) * cfg.SPIN_RADIUS;
+      // Rotate mace to point outward from shoulder
+      this.sprite.setRotation(this.phase + Math.PI / 2);
+    } else {
+      // Resting position: hang below and to the side of the shoulder
+      // Use a fixed angle that points down-and-outward
+      const flipMul = maiden.sprite.flipX ? -1 : 1;
+      const restAngle = Math.PI / 2 + (this.shoulderOffsetX < 0 ? -0.3 : 0.3) * flipMul;
+      this.sprite.x = shoulder.x + Math.cos(restAngle) * (cfg.SPIN_RADIUS * 0.4);
+      this.sprite.y = shoulder.y + Math.sin(restAngle) * (cfg.SPIN_RADIUS * 0.4);
+      this.sprite.setRotation(restAngle + Math.PI / 2);
     }
-  }
-
-  /** Position the mace sprite at the chain tip and render the chain. */
-  draw() {
-    const cfg = CONFIG.MAIDEN;
-    const tip = this.segs[this.segs.length - 1];
-
-    // Position mace sprite at the tip. The flail's connection dot is at its
-    // top center, so offset the sprite so the connection dot aligns with the
-    // chain tip.
-    const connectOffsetY = -cfg.FLAIL_CONNECT_DY * cfg.FLAIL_SCALE;
-    this.sprite.x = tip.x;
-    this.sprite.y = tip.y + (this.sprite.height * cfg.FLAIL_SCALE) / 2;
-
-    // Rotate the mace to align with the chain direction (so it points outward)
-    const prev = this.segs[this.segs.length - 2];
-    const dx = tip.x - prev.x;
-    const dy = tip.y - prev.y;
-    this.sprite.setRotation(Math.atan2(dy, dx) + Math.PI / 2);
-
-    // Draw chain as connected line segments
-    const g = this.chainGfx;
-    g.clear();
-    g.lineStyle(cfg.FLAIL_CHAIN_WIDTH, cfg.FLAIL_CHAIN_COLOR, 1);
-    g.beginPath();
-    g.moveTo(this.segs[0].x, this.segs[0].y);
-    for (let i = 1; i < this.segs.length; i++) {
-      g.lineTo(this.segs[i].x, this.segs[i].y);
-    }
-    g.strokePath();
   }
 
   destroy() {
     if (this.sprite && this.sprite.active) this.sprite.destroy();
-    if (this.chainGfx) this.chainGfx.destroy();
   }
 }
 
@@ -205,21 +129,20 @@ export default class Maiden extends Enemy {
     );
     this.sprite.body.setCollideWorldBounds(true);
 
-    // Override shadow: sprite is 27x54 scaled 1.5 = 40.5x81, origin (0.5, 0.5),
-    // so feet are at y + 40.5. Shadow center at y + 36.
-    this.shadowOffsetY = 36;
-    if (this.shadow) { this.shadow.setScale(44 / 64, 16 / 64); }
+    // Override shadow: sprite is 27x54 scaled 2 = 54x108, origin (0.5, 0.5),
+    // so feet are at y + 54. Shadow center at y + 48.
+    this.shadowOffsetY = 48;
+    if (this.shadow) { this.shadow.setScale(54 / 64, 20 / 64); }
 
     // Face left by default
     this._facingDir = -1;
 
-    // --- Two flail arms ---
-    // Pass the Phaser scene (not `this`) to FlailArm so it can access
-    // scene.game.loop.delta for verlet integration timing.
+    // --- Two mace arms ---
+    // Pass the Phaser scene (not `this`) to MaceArm.
     // Left shoulder at offset (-7.5, -2), right at (5.5, -2).
     // Start phases offset by π so the maces are on opposite sides.
-    this._leftFlail = new FlailArm(scene, CONFIG.MAIDEN.LEFT_SHOULDER_DX, CONFIG.MAIDEN.LEFT_SHOULDER_DY, 0);
-    this._rightFlail = new FlailArm(scene, CONFIG.MAIDEN.RIGHT_SHOULDER_DX, CONFIG.MAIDEN.RIGHT_SHOULDER_DY, Math.PI);
+    this._leftMace = new MaceArm(scene, CONFIG.MAIDEN.LEFT_SHOULDER_DX, CONFIG.MAIDEN.LEFT_SHOULDER_DY, 0);
+    this._rightMace = new MaceArm(scene, CONFIG.MAIDEN.RIGHT_SHOULDER_DX, CONFIG.MAIDEN.RIGHT_SHOULDER_DY, Math.PI);
 
     // --- Attack state ---
     this.state = STATE.CHASE;
@@ -241,21 +164,21 @@ export default class Maiden extends Enemy {
   }
 
   /** Check if a spinning mace hits the player. */
-  _checkMaceHit(flail, time) {
+  _checkMaceHit(mace, time) {
     // In the editor test mode, the player is stored on scene.testPlayer,
     // not scene.player. Fall back to testPlayer so mace hits work in both
     // the real game and the editor.
     const player = this.scene.player || this.scene.testPlayer;
     if (!player || player.dead) return;
     if (time < player.invulnUntil) return;
-    if (time < flail.lastHitAt + CONFIG.MAIDEN.SPIN_HIT_COOLDOWN) return;
+    if (time < mace.lastHitAt + CONFIG.MAIDEN.SPIN_HIT_COOLDOWN) return;
 
-    const tip = flail.getTipWorld();
-    const dist = Math.hypot(tip.x - player.sprite.x, tip.y - player.sprite.y);
-    const hitRadius = 14;  // mace visual radius
+    const macePos = mace.getMaceWorld();
+    const dist = Math.hypot(macePos.x - player.sprite.x, macePos.y - player.sprite.y);
+    const hitRadius = 16;  // mace visual radius
     if (dist < CONFIG.PLAYER.SIZE / 2 + hitRadius) {
-      const kdx = player.sprite.x - tip.x;
-      const kdy = player.sprite.y - tip.y;
+      const kdx = player.sprite.x - macePos.x;
+      const kdy = player.sprite.y - macePos.y;
       const len = Math.max(Math.hypot(kdx, kdy), 1);
       player.takeDamage(CONFIG.MAIDEN.SPIN_DAMAGE, { x: kdx / len, y: kdy / len });
       // Only sync persistent HP + emit events if we're in the real game
@@ -269,28 +192,32 @@ export default class Maiden extends Enemy {
       if (typeof this.scene.shake === 'function') {
         this.scene.shake(CONFIG.JUICE.SCREEN_SHAKE.PLAYER_HIT.duration, CONFIG.JUICE.SCREEN_SHAKE.PLAYER_HIT.intensity);
       }
-      flail.lastHitAt = time;
+      mace.lastHitAt = time;
     }
+  }
+
+  /** Move toward the player (used by both CHASE and SPIN states). */
+  _moveTowardPlayer(dx, dy, dist) {
+    const body = this.sprite.body;
+    const beingKnockedBack = Math.hypot(body.velocity.x, body.velocity.y) > 80;
+    if (!beingKnockedBack && dist > 1) {
+      body.setVelocity((dx / dist) * this.moveSpeed, (dy / dist) * this.moveSpeed);
+    }
+    this._updateFacing(dx);
   }
 
   updateAI(player, time) {
     if (!player || !player.sprite) return;
 
     const cfg = CONFIG.MAIDEN;
-    const body = this.sprite.body;
     const dx = player.sprite.x - this.sprite.x;
     const dy = player.sprite.y - this.sprite.y;
     const dist = Math.sqrt(dx * dx + dy * dy);
-    const beingKnockedBack = Math.hypot(body.velocity.x, body.velocity.y) > 80;
 
     switch (this.state) {
       case STATE.CHASE:
-        if (!beingKnockedBack) {
-          if (dist > 1) {
-            body.setVelocity((dx / dist) * this.moveSpeed, (dy / dist) * this.moveSpeed);
-          }
-          this._updateFacing(dx);
-        }
+        // Move toward player
+        this._moveTowardPlayer(dx, dy, dist);
         // Start spinning when in range and cooldown is over
         if (dist <= cfg.ATTACK_RANGE && time - this.lastSpinEndAt >= cfg.COOLDOWN_DURATION) {
           this.state = STATE.SPIN;
@@ -299,11 +226,11 @@ export default class Maiden extends Enemy {
         break;
 
       case STATE.SPIN:
-        // Stop moving while spinning
-        if (!beingKnockedBack) body.setVelocity(0, 0);
+        // KEEP WALKING toward the player while spinning
+        this._moveTowardPlayer(dx, dy, dist);
         // Check mace hits
-        this._checkMaceHit(this._leftFlail, time);
-        this._checkMaceHit(this._rightFlail, time);
+        this._checkMaceHit(this._leftMace, time);
+        this._checkMaceHit(this._rightMace, time);
         if (time >= this.stateUntil) {
           this.state = STATE.COOLDOWN;
           this.stateUntil = time + cfg.COOLDOWN_DURATION;
@@ -312,8 +239,8 @@ export default class Maiden extends Enemy {
         break;
 
       case STATE.COOLDOWN:
-        // Stand still during cooldown, then resume chasing
-        if (!beingKnockedBack) body.setVelocity(0, 0);
+        // Keep walking during cooldown too, then can spin again
+        this._moveTowardPlayer(dx, dy, dist);
         if (time >= this.stateUntil) {
           this.state = STATE.CHASE;
         }
@@ -325,12 +252,12 @@ export default class Maiden extends Enemy {
   _refreshColor() {
     if (this.isSlowed) {
       this.sprite.setTint(0x60a5fa);
-      this._leftFlail.sprite.setTint(0x60a5fa);
-      this._rightFlail.sprite.setTint(0x60a5fa);
+      this._leftMace.sprite.setTint(0x60a5fa);
+      this._rightMace.sprite.setTint(0x60a5fa);
     } else {
       this.sprite.clearTint();
-      this._leftFlail.sprite.clearTint();
-      this._rightFlail.sprite.clearTint();
+      this._leftMace.sprite.clearTint();
+      this._rightMace.sprite.clearTint();
     }
   }
 
@@ -340,8 +267,8 @@ export default class Maiden extends Enemy {
     this.hp -= amount;
     this._flashTimer = 90;
     this.sprite.setTint(0xffffff);
-    this._leftFlail.sprite.setTint(0xffffff);
-    this._rightFlail.sprite.setTint(0xffffff);
+    this._leftMace.sprite.setTint(0xffffff);
+    this._rightMace.sprite.setTint(0xffffff);
     if (knockbackDir) {
       const k = CONFIG.MAIDEN.KNOCKBACK * this.knockbackResist;
       this.sprite.body.setVelocity(knockbackDir.x * k, knockbackDir.y * k);
@@ -353,30 +280,28 @@ export default class Maiden extends Enemy {
     return false;
   }
 
-  /** Override update to also update + draw the flails each frame. */
+  /** Override update to also update the maces each frame. */
   update(player, time) {
     super.update(player, time);
     if (this.alive) {
       const isSpinning = this.state === STATE.SPIN;
-      this._leftFlail.update(this, isSpinning, time);
-      this._rightFlail.update(this, isSpinning, time);
-      this._leftFlail.draw();
-      this._rightFlail.draw();
+      this._leftMace.update(this, isSpinning, time);
+      this._rightMace.update(this, isSpinning, time);
     }
   }
 
-  /** Override die to clean up the flails. */
+  /** Override die to clean up the maces. */
   die() {
     if (!this.alive) return;
-    this._leftFlail.destroy();
-    this._rightFlail.destroy();
+    this._leftMace.destroy();
+    this._rightMace.destroy();
     super.die();
   }
 
-  /** Override destroy to clean up the flails. */
+  /** Override destroy to clean up the maces. */
   destroy() {
-    this._leftFlail.destroy();
-    this._rightFlail.destroy();
+    this._leftMace.destroy();
+    this._rightMace.destroy();
     super.destroy();
   }
 }
