@@ -173,10 +173,16 @@ export default class Player {
         // Swap sprite texture if the graft has a custom sprite
         if (g.sprite && this.scene.textures.exists(g.sprite)) {
           bp.sprite.setTexture(g.sprite);
+          // Custom sprites have their own colors — don't tint them.
+          // Clear any previous tint so the sprite renders with its native colors.
+          bp.sprite.clearTint();
+        } else {
+          // No custom sprite — tint the default body part with the graft's color
+          bp.sprite.setTexture(bp.layout.texture);
+          bp.sprite.setTint(hexToInt(g.color));
         }
-        bp.sprite.setTint(hexToInt(g.color));
       } else {
-        // Revert to default texture
+        // Revert to default texture and tint
         bp.sprite.setTexture(bp.layout.texture);
         bp.sprite.setTint(bp.defaultTint);
       }

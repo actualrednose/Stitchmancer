@@ -37,7 +37,7 @@ export const CONFIG = {
     SIZE: 36,
     MOVE_SPEED: 110,            // slower than Shade (160), faster than Shambler (70)
     MAX_HP: 30,                 // sturdier than Shade (22), squishier than Shambler (35)
-    CONTACT_DAMAGE: 10,         // low — ranged-focused
+    CONTACT_DAMAGE: 0,          // no contact damage — only damages with bone throws
     KNOCKBACK: 200,
     PREFERRED_DISTANCE: 320,    // tries to keep solid distance from the player
     STRAFE_JITTER: 0.5,         // perpendicular evasion strength
@@ -63,7 +63,7 @@ export const CONFIG = {
     SIZE: 36,                   // visual hitbox size (same as Shambler/Gaolman)
     MOVE_SPEED: 50,             // slow — carries a heavy whip
     MAX_HP: 40,                 // tanky (more than Shambler's 35)
-    CONTACT_DAMAGE: 10,         // low body damage — the whip is the threat
+    CONTACT_DAMAGE: 0,          // no contact damage — only damages with the whip
     KNOCKBACK: 200,
     SPRITE_SCALE: 2,            // 18x36 sprite * 2 = 36x72 rendered
     SPAWN_WEIGHT: 0.10,         // rarer than other enemies
@@ -89,7 +89,7 @@ export const CONFIG = {
     SIZE: 54,                   // 1.5x the standard enemy size (36 * 1.5)
     MOVE_SPEED: 45,             // very slow — carries heavy maces
     MAX_HP: 55,                 // very tanky
-    CONTACT_DAMAGE: 8,          // low body contact damage — maces are the threat
+    CONTACT_DAMAGE: 0,          // no contact damage — only damages with spinning maces
     KNOCKBACK: 200,
     SPRITE_SCALE: 2,            // 27x54 sprite * 2 = 54x108 rendered (1.5x Gaolman's 36x72)
     SPAWN_WEIGHT: 0.08,         // rare
