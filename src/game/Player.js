@@ -516,21 +516,10 @@ export default class Player {
     const cfg = CONFIG.PLAYER_WHIP;
     const now = this.scene.time.now;
 
-    // Initialize whip segments if not already done
-    if (this._whipSegs.length === 0) {
-      const anchor = this._getWhipAnchor();
-      for (let i = 0; i < cfg.SEGMENTS; i++) {
-        this._whipSegs.push({ x: anchor.x, y: anchor.y, ox: anchor.x, oy: anchor.y });
-      }
-    }
-    // Create the graphics object if not already done
-    if (!this._whipGfx) {
-      this._whipGfx = this.scene.add.graphics();
-      this._whipGfx.setDepth(5);  // above player limbs
-    }
+    // Ensure whip is initialized
+    this._ensureWhip();
 
-    // Start telegraph — snapshot the target (aim direction, not enemy position,
-    // so the whip strikes toward where the player is aiming)
+    // Start telegraph — snapshot the target in the aim direction
     this._whipState = 'telegraph';
     this._whipStateUntil = now + cfg.TELEGRAPH_DURATION;
     this._whipStrikeTargetX = this.sprite.x + this.facing.x * cfg.STRIKE_REACH;
@@ -538,12 +527,32 @@ export default class Player {
     this._whipHit = false;
   }
 
-  /** Per-frame whip update: verlet physics, state transitions, hit detection. */
+  /** Initialize whip segments + graphics if not already done. */
+  _ensureWhip() {
+    const cfg = CONFIG.PLAYER_WHIP;
+    if (this._whipSegs.length === 0) {
+      const anchor = this._getWhipAnchor();
+      for (let i = 0; i < cfg.SEGMENTS; i++) {
+        this._whipSegs.push({ x: anchor.x, y: anchor.y, ox: anchor.x, oy: anchor.y });
+      }
+    }
+    if (!this._whipGfx) {
+      this._whipGfx = this.scene.add.graphics();
+      this._whipGfx.setDepth(5);  // above player limbs
+    }
+  }
+
+  /** Per-frame whip update: verlet physics, rendering, state transitions, hit detection. */
   _updateWhip() {
-    if (this._whipState === 'idle') {
+    // Only run if the player has a Tormentor Arm equipped
+    const hasWhip = (this.grafts.getPart(SLOT.ARM_LEFT)?.id === 'tormentor_arm') ||
+                    (this.grafts.getPart(SLOT.ARM_RIGHT)?.id === 'tormentor_arm');
+    if (!hasWhip) {
       if (this._whipGfx) this._whipGfx.clear();
       return;
     }
+
+    this._ensureWhip();
 
     const cfg = CONFIG.PLAYER_WHIP;
     const segs = this._whipSegs;
@@ -551,7 +560,7 @@ export default class Player {
     const now = this.scene.time.now;
     const dt = Math.min(this.scene.game.loop.delta / 1000, 0.05);
 
-    // --- Verlet integration for segments 1..N ---
+    // --- Verlet integration for segments 1..N (always runs, so the whip drags) ---
     for (let i = 1; i < segs.length; i++) {
       const s = segs[i];
       const vx = (s.x - s.ox) * cfg.DRAG;
@@ -587,17 +596,13 @@ export default class Player {
       tip.y += (awayY / len) * 3;
 
       if (now >= this._whipStateUntil) {
-        // Transition to strike
+        // Transition to strike — use the original target, don't re-extend
         this._whipState = 'strike';
         this._whipStateUntil = now + cfg.STRIKE_DURATION;
         this._whipStrikeStartX = tip.x;
         this._whipStrikeStartY = tip.y;
-        // Extend the target to full reach
-        const dx = this._whipStrikeTargetX - this._whipStrikeStartX;
-        const dy = this._whipStrikeTargetY - this._whipStrikeStartY;
-        const dlen = Math.max(Math.hypot(dx, dy), 0.001);
-        this._whipStrikeTargetX = this._whipStrikeStartX + (dx / dlen) * cfg.STRIKE_REACH;
-        this._whipStrikeTargetY = this._whipStrikeStartY + (dy / dlen) * cfg.STRIKE_REACH;
+        // Keep _whipStrikeTargetX/Y as-is (set in _startWhip from facing direction)
+        this._whipHit = false;
       }
     } else if (this._whipState === 'strike') {
       // Lerp the tip toward the strike target (ease-out cubic)
@@ -638,7 +643,7 @@ export default class Player {
       }
     }
 
-    // --- Render the whip ---
+    // --- Render the whip (always, so it's visible dragging behind) ---
     if (this._whipGfx) {
       this._whipGfx.clear();
       for (let i = 0; i < segs.length - 1; i++) {

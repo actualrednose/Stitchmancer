@@ -19,8 +19,6 @@
  * The editor never needs to change when adding content — only this file.
  */
 
-import Crawler from '../Crawler.js';
-import Shade from '../Shade.js';
 import Shambler from '../Shambler.js';
 import Gaolman from '../Gaolman.js';
 import RotRat from '../RotRat.js';
@@ -33,7 +31,8 @@ import HealthPotion from '../HealthPotion.js';
 // MONSTERS — auto-discovered from class EDITOR_META
 // ============================================================================
 
-const _monsterClasses = [Crawler, Shade, Shambler, Gaolman, RotRat, Tormentor, Maiden, Boss];
+// Crawler and Shade removed — they were placeholder monsters.
+const _monsterClasses = [Shambler, Gaolman, RotRat, Tormentor, Maiden, Boss];
 
 export const MONSTERS = _monsterClasses
   .filter(C => C.EDITOR_META)
