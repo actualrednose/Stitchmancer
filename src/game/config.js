@@ -9,7 +9,7 @@ export const CONFIG = {
   BACKGROUND_COLOR: '#0a0a0c',
   ROOM: { WIDTH: 1280, HEIGHT: 720, WALL_THICKNESS: 32, DOOR_WIDTH: 96 },
   PLAYER: {
-    SIZE: 56, MOVE_SPEED: 240, AIM_LINE_LENGTH: 90, DOOR_TRIGGER_PADDING: 8,
+    SIZE: 56, MOVE_SPEED: 300, AIM_LINE_LENGTH: 90, DOOR_TRIGGER_PADDING: 8,
     MAX_HP: 100, INVULN_AFTER_HIT: 600, KNOCKBACK: 220,
     ATTACK_DAMAGE: 18, ATTACK_RANGE: 90, ATTACK_ARC: Math.PI / 2.2,
     ATTACK_COOLDOWN: 760, ATTACK_DURATION: 180,
@@ -61,7 +61,7 @@ export const CONFIG = {
   },
   TORMENTOR: {
     SIZE: 36,                   // visual hitbox size (same as Shambler/Gaolman)
-    MOVE_SPEED: 50,             // slow — carries a heavy whip
+    MOVE_SPEED: 80,             // slow — carries a heavy whip
     MAX_HP: 40,                 // tanky (more than Shambler's 35)
     CONTACT_DAMAGE: 0,          // no contact damage — only damages with the whip
     KNOCKBACK: 200,
