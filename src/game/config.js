@@ -61,7 +61,7 @@ export const CONFIG = {
   },
   TORMENTOR: {
     SIZE: 36,                   // visual hitbox size (same as Shambler/Gaolman)
-    MOVE_SPEED: 80,             // slow — carries a heavy whip
+    MOVE_SPEED: 150,             //
     MAX_HP: 40,                 // tanky (more than Shambler's 35)
     CONTACT_DAMAGE: 0,          // no contact damage — only damages with the whip
     KNOCKBACK: 200,
@@ -81,7 +81,7 @@ export const CONFIG = {
     ATTACK_RANGE: 220,          // distance at which the Tormentor attacks
     TELEGRAPH_DURATION: 500,    // ms to draw back the whip before striking
     STRIKE_DURATION: 180,       // ms the whip extends toward the player
-    STRIKE_REACH: 180,          // px the whip tip travels during a strike
+    STRIKE_REACH: 300,          // px the whip tip travels during a strike
     STRIKE_DAMAGE: 28,          // heavy damage
     RECOVERY_DURATION: 900,     // ms after a strike before resuming chase
   },
