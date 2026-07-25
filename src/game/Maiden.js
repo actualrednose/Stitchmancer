@@ -64,22 +64,17 @@ class MaceArm {
 
   /**
    * Get the world position of the mace HEAD (the end furthest from the
-   * shoulder) for collision checks. This is at the orbit position plus
-   * the full mace height in the outward direction.
+   * shoulder) for collision checks. The head is at sprite center + halfHeight
+   * in the outward direction. The outward direction = phase angle, and
+   * rotation = phase - π/2, so outward = rotation + π/2.
    */
   getMaceWorld() {
     const cfg = CONFIG.MAIDEN;
-    const maceHeight = this.sprite.height * cfg.FLAIL_SCALE;
-    // The sprite is already positioned so connection dot is at shoulder,
-    // and rotated to point outward. The head is at sprite center + halfHeight
-    // in the sprite's local "down" direction. Since the sprite's rotation
-    // is set to point outward, the head is at sprite.x/y + (dirX, dirY) * halfHeight.
-    // But we don't track dirX/dirY here, so approximate using the rotation:
-    // rotation = phase + PI/2, so outward direction = (cos(rotation - PI/2), sin(rotation - PI/2))
-    const r = this.sprite.rotation - Math.PI / 2;
+    const maceHalfHeight = (this.sprite.height * cfg.FLAIL_SCALE) / 2;
+    const r = this.sprite.rotation + Math.PI / 2;
     return {
-      x: this.sprite.x + Math.cos(r) * (maceHeight / 2),
-      y: this.sprite.y + Math.sin(r) * (maceHeight / 2),
+      x: this.sprite.x + Math.cos(r) * maceHalfHeight,
+      y: this.sprite.y + Math.sin(r) * maceHalfHeight,
     };
   }
 
@@ -111,8 +106,11 @@ class MaceArm {
       // Position the sprite center so the connection dot (top) is at the shoulder
       this.sprite.x = shoulder.x + dirX * maceHalfHeight;
       this.sprite.y = shoulder.y + dirY * maceHalfHeight;
-      // Rotate mace so it points outward from shoulder
-      this.sprite.setRotation(this.phase + Math.PI / 2);
+      // Rotate mace so it points outward from shoulder.
+      // The flail sprite's connection dot is at the TOP, so in its default
+      // orientation (rotation 0) the mace points DOWN. We want the mace to
+      // point in direction `this.phase`, so rotation = phase - π/2.
+      this.sprite.setRotation(this.phase - Math.PI / 2);
     } else {
       // Resting position: mace hangs straight down from the shoulder
       const restAngle = Math.PI / 2;  // straight down
@@ -120,7 +118,8 @@ class MaceArm {
       const dirY = Math.sin(restAngle);
       this.sprite.x = shoulder.x + dirX * maceHalfHeight;
       this.sprite.y = shoulder.y + dirY * maceHalfHeight;
-      this.sprite.setRotation(restAngle + Math.PI / 2);
+      // Rotation 0 = mace pointing down (natural orientation)
+      this.sprite.setRotation(restAngle - Math.PI / 2);  // = 0
     }
   }
 
