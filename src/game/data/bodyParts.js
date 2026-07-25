@@ -231,6 +231,18 @@ export const ENEMY_DROP_TABLES = {
     { weight: 1, factory: () => createDemonEyes() },
     { weight: 1, factory: () => createStoneFace() },
   ],
+  // Tormentor: falls back to the generic drop table for now. Replace with
+  // Tormentor-specific grafts (whip-related?) once designed.
+  tormentor: [
+    { weight: 1, factory: () => createForSlot(createDemonArm, SLOT.ARM_LEFT) },
+    { weight: 1, factory: () => createForSlot(createDemonArm, SLOT.ARM_RIGHT) },
+    { weight: 1, factory: () => createForSlot(createSwiftLegs, SLOT.LEG_LEFT) },
+    { weight: 1, factory: () => createForSlot(createSwiftLegs, SLOT.LEG_RIGHT) },
+    { weight: 1, factory: () => createForSlot(createIronLegs, SLOT.LEG_LEFT) },
+    { weight: 1, factory: () => createForSlot(createIronLegs, SLOT.LEG_RIGHT) },
+    { weight: 1, factory: () => createDemonEyes() },
+    { weight: 1, factory: () => createStoneFace() },
+  ],
 };
 
 export function rollEnemyDrop(enemyType) {

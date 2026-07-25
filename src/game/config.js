@@ -59,6 +59,32 @@ export const CONFIG = {
     SPRITE_SCALE: 1.5,          // 36x18 sprite * 1.5 = 54x27 rendered
     SPAWN_WEIGHT: 0.15,         // base chance to spawn instead of crawler
   },
+  TORMENTOR: {
+    SIZE: 36,                   // visual hitbox size (same as Shambler/Gaolman)
+    MOVE_SPEED: 50,             // slow — carries a heavy whip
+    MAX_HP: 40,                 // tanky (more than Shambler's 35)
+    CONTACT_DAMAGE: 10,         // low body damage — the whip is the threat
+    KNOCKBACK: 200,
+    SPRITE_SCALE: 2,            // 18x36 sprite * 2 = 36x72 rendered
+    SPAWN_WEIGHT: 0.10,         // rarer than other enemies
+    // Whip anchor: offset from sprite center (in source pixels) where the
+    // whip attaches. Red dot is at (13, 23) in the 18×36 sprite; center is
+    // (9, 18), so offset is (4, 5). Scaled by SPRITE_SCALE at runtime.
+    WHIP_ANCHOR_DX: 4,          // source pixels from center
+    WHIP_ANCHOR_DY: 5,
+    WHIP_SEGMENTS: 8,           // number of chain segments
+    WHIP_SEGMENT_LENGTH: 14,    // px between segments (total reach ~112px)
+    WHIP_DRAG: 0.92,            // verlet velocity retention (lower = stiffer)
+    WHIP_WIDTH: 3,              // line width for rendering
+    WHIP_COLOR: 0x92400e,       // dark brown leather
+    WHIP_TIP_COLOR: 0xb45309,   // lighter tip
+    ATTACK_RANGE: 220,          // distance at which the Tormentor attacks
+    TELEGRAPH_DURATION: 500,    // ms to draw back the whip before striking
+    STRIKE_DURATION: 180,       // ms the whip extends toward the player
+    STRIKE_REACH: 180,          // px the whip tip travels during a strike
+    STRIKE_DAMAGE: 28,          // heavy damage
+    RECOVERY_DURATION: 900,     // ms after a strike before resuming chase
+  },
   SHADE: { SIZE: 36, MOVE_SPEED: 160, MAX_HP: 22, CONTACT_DAMAGE: 8, KNOCKBACK: 240, PROJECTILE_DAMAGE: 10, PROJECTILE_SPEED: 320, PROJECTILE_LIFETIME: 1800, SHOOT_COOLDOWN: 1500, PREFERRED_DISTANCE: 280, STRAFE_JITTER: 0.4, SPAWN_WEIGHT: 0.4 },
   WEB_SHOT: { SIZE: 14, SPEED: 560, DAMAGE: 14, LIFETIME: 900, COOLDOWN: 480, SLOW_FACTOR: 0.4, SLOW_DURATION: 1800 },
   BOSS: { SIZE: 80, MAX_HP: 600, CONTACT_DAMAGE: 20, KNOCKBACK_RESIST: 0.15, MOVE_SPEED: 60, ATTACK_INTERVAL: 2200, ATTACK_INTERVAL_PHASE_2: 1800, ATTACK_INTERVAL_PHASE_3: 1400, TELEGRAPH_DURATION: 600, CHARGE_SPEED: 620, CHARGE_DURATION: 700, SPIT_PROJECTILE_COUNT: 8, SPIT_PROJECTILE_SPEED: 280, SPIT_PROJECTILE_DAMAGE: 14, SPIT_PROJECTILE_LIFETIME: 2000, SUMMON_COUNT: 2, SUMMON_INTERVAL: 5, PHASE_THRESHOLDS: [0.66, 0.33], GUARANTEED_DROP: true },
@@ -93,7 +119,7 @@ export const CONFIG = {
   COLORS: {
     BG: '#0a0a0c', FLOOR: '#1a1a20', WALL: '#3f3f46', WALL_EDGE: '#52525b',
     PLAYER: '#4ade80', PLAYER_AIM: '#fde047', PLAYER_HIT: '#fca5a5', ATTACK: '#fef08a',
-    CRAWLER: '#f87171', CRAWLER_HIT: '#fecaca', SHAMBLER: '#aab799', SHAMBLER_HIT: '#d4dbc8', SHADE: '#a78bfa', SHADE_HIT: '#ddd6fe', GAOLMAN: '#d4d4d8', GAOLMAN_HIT: '#ffffff', ROTRAT: '#a16207', ROTRAT_HIT: '#fde68a',
+    CRAWLER: '#f87171', CRAWLER_HIT: '#fecaca', SHAMBLER: '#aab799', SHAMBLER_HIT: '#d4dbc8', SHADE: '#a78bfa', SHADE_HIT: '#ddd6fe', GAOLMAN: '#d4d4d8', GAOLMAN_HIT: '#ffffff', ROTRAT: '#a16207', ROTRAT_HIT: '#fde68a', TORMENTOR: '#7c2d12', TORMENTOR_HIT: '#fca5a5',
     SHADOW_BOLT: '#7c3aed', FIREBALL: '#fb923c', WEB_SHOT: '#cbd5e1', BONE: '#e4e4e7', POTION: '#22c55e',
     LOCKED_DOOR: '#dc2626', PICKUP: '#facc15', PICKUP_ARM: '#facc15',
     ACCENT: '#a78bfa', TEXT: '#e4e4e7', MUTED: '#71717a',
