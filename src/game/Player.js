@@ -510,28 +510,40 @@ export default class Player {
 
   /**
    * Get the world position of the whip anchor (the red dot on the Tormentor
-   * arm sprite). The arm sprite is positioned and rotated by the player's
-   * update() method, so we read its world position and apply the red dot
-   * offset rotated by the arm's rotation.
+   * arm sprite). The arm sprite has origin (0.5, 0) — top center — and is
+   * rotated and flipped by the player's update() method.
+   *
+   * The red dot is at source pixel (8, 13) in the 18×18 sprite.
+   * The origin is at source pixel (9, 0).
+   * So the offset from the origin is (-1, 13) in source pixels.
+   *
+   * We must account for:
+   *  - Scale: scaleX = layout.scale * facingDir (flips when facing right)
+   *  - Rotation: the arm's rotation value
    */
   _getWhipAnchor(which) {
     const partKey = which === 'left' ? 'armLeft' : 'armRight';
     const bp = this.bodyParts[partKey];
     if (!bp || !bp.sprite) {
-      // Fallback: player center
       return { x: this.sprite.x, y: this.sprite.y };
     }
     const armSprite = bp.sprite;
     const scale = bp.layout.scale;
-    // Red dot offset on the Tormentor arm sprite: (-1, 4) from sprite center
-    // (in source pixels). Apply the arm sprite's rotation.
-    const dx = -1 * scale;
-    const dy = 4 * scale;
+    const facingDir = this.facing.x < 0 ? 1 : -1;  // matches update() logic
+    const scaleX = scale * facingDir;
+    const scaleY = scale;
+
+    // Red dot offset from the sprite's origin (0.5, 0) in source pixels
+    const offX = -1 * scaleX;  // (8 - 9) * scaleX
+    const offY = 13 * scaleY;  // (13 - 0) * scaleY
+
+    // Rotate the offset by the arm's rotation
     const rot = armSprite.rotation;
     const cos = Math.cos(rot), sin = Math.sin(rot);
+
     return {
-      x: armSprite.x + dx * cos - dy * sin,
-      y: armSprite.y + dx * sin + dy * cos,
+      x: armSprite.x + offX * cos - offY * sin,
+      y: armSprite.y + offX * sin + offY * cos,
     };
   }
 
