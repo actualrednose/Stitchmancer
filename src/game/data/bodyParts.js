@@ -250,7 +250,8 @@ export function createMaidenArm() {
   return {
     id: 'maiden_arm', name: 'Maiden Arm', slot: SLOT.ARM_LEFT,
     color: CONFIG.COLORS.MAIDEN_GRAFT, description: 'Spinning mace. 20 damage, 1.2s cooldown.',
-    // No custom sprite — the mace is rendered dynamically during the spin
+    // Use the mace sprite as the arm's appearance (untinted, since it's custom)
+    sprite: 'maiden_flail',
     ability: {
       cooldown: CONFIG.PLAYER_MACE.COOLDOWN,
       fire(player, scene, facing) {
