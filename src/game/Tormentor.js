@@ -341,7 +341,9 @@ export default class Tormentor extends Enemy {
 
   /** Override _refreshColor to use tint (sprite, not circle). */
   _refreshColor() {
-    if (this.isSlowed) {
+    if (this.isFeared) {
+      this.sprite.setTint(CONFIG.FEAR.TINT);
+    } else if (this.isSlowed) {
       this.sprite.setTint(0x60a5fa);
     } else {
       this.sprite.clearTint();

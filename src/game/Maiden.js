@@ -279,10 +279,14 @@ export default class Maiden extends Enemy {
 
   /** Override _refreshColor to use tint (sprite, not circle). */
   _refreshColor() {
-    if (this.isSlowed) {
-      this.sprite.setTint(0x60a5fa);
-      this._leftMace.sprite.setTint(0x60a5fa);
-      this._rightMace.sprite.setTint(0x60a5fa);
+    let tint = null;
+    if (this.isFeared) tint = CONFIG.FEAR.TINT;
+    else if (this.isSlowed) tint = 0x60a5fa;
+
+    if (tint !== null) {
+      this.sprite.setTint(tint);
+      this._leftMace.sprite.setTint(tint);
+      this._rightMace.sprite.setTint(tint);
     } else {
       this.sprite.clearTint();
       this._leftMace.sprite.clearTint();

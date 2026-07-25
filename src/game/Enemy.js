@@ -217,9 +217,10 @@ export default class Enemy {
     this.sprite.setRotation(this._walkRotation);
   }
 
-  /** Restore color based on state (slowed = blue tint, normal = original). */
+  /** Restore color based on state: feared = purple, slowed = blue, normal = original. */
   _refreshColor() {
-    if (this.isSlowed) this.sprite.setFillStyle(0x60a5fa);
+    if (this.isFeared) this.sprite.setFillStyle(CONFIG.FEAR.TINT);
+    else if (this.isSlowed) this.sprite.setFillStyle(0x60a5fa);
     else this.sprite.setFillStyle(hexToInt(this.color));
   }
 

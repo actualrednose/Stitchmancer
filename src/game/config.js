@@ -137,6 +137,7 @@ export const CONFIG = {
     CHANCE: 0.20,               // 20% chance on melee hit (Maiden Head)
     DURATION: 2000,             // 2 seconds
     SPEED_MULT: 1.0,            // feared enemies move at normal speed (just reversed)
+    TINT: 0xa855f7,             // purple tint applied to feared enemies
   },
   THORNS: {
     DAMAGE: 9,                  // damage reflected to enemies on contact (Maiden Leg)
