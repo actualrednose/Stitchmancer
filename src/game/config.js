@@ -85,6 +85,41 @@ export const CONFIG = {
     STRIKE_DAMAGE: 28,          // heavy damage
     RECOVERY_DURATION: 900,     // ms after a strike before resuming chase
   },
+  MAIDEN: {
+    SIZE: 40,                   // visual hitbox size (slightly larger — bulky)
+    MOVE_SPEED: 45,             // very slow — carries heavy maces
+    MAX_HP: 55,                 // very tanky
+    CONTACT_DAMAGE: 8,          // low body contact damage — maces are the threat
+    KNOCKBACK: 200,
+    SPRITE_SCALE: 1.5,          // 27x54 sprite * 1.5 = 40.5x81 rendered
+    SPAWN_WEIGHT: 0.08,         // rare
+    // Shoulder anchors: offset from sprite center (in source pixels) where
+    // the maces attach. Red dots are at (6, 25) and (19, 25) in the 27×54
+    // sprite; center is (13.5, 27), so offsets are (-7.5, -2) and (5.5, -2).
+    // Scaled by SPRITE_SCALE at runtime. Flipped horizontally with the sprite.
+    LEFT_SHOULDER_DX: -7.5,     // source pixels from center
+    LEFT_SHOULDER_DY: -2,
+    RIGHT_SHOULDER_DX: 5.5,
+    RIGHT_SHOULDER_DY: -2,
+    // Flail (Maiden_Flail.png): 9×19 sprite. The dark connection dot is at
+    // (4, 0) — top center. When rendered, the flail hangs from its top, so
+    // the visual center of the mace head is below the connection point.
+    FLAIL_SCALE: 1.5,           // 9x19 * 1.5 = 13.5x28.5 rendered
+    FLAIL_CONNECT_DX: 4,        // connection dot in source pixels (top center)
+    FLAIL_CONNECT_DY: 0,
+    FLAIL_CHAIN_LENGTH: 36,     // px from shoulder to flail connection point
+    FLAIL_CHAIN_SEGMENTS: 6,    // segments in the verlet chain
+    FLAIL_CHAIN_DRAG: 0.88,     // verlet velocity retention
+    FLAIL_CHAIN_WIDTH: 2,       // line width for chain rendering
+    FLAIL_CHAIN_COLOR: 0x52525b, // dark gray chain
+    SPIN_RADIUS: 50,            // px from shoulder that the mace orbits during spin
+    SPIN_SPEED: 9,              // rad/sec — full rotation every ~0.7s
+    SPIN_DURATION: 2000,        // ms the maces spin (per the spec)
+    SPIN_DAMAGE: 16,            // damage per mace hit during spin
+    SPIN_HIT_COOLDOWN: 300,     // ms between damage ticks per mace (per mace)
+    COOLDOWN_DURATION: 1500,    // ms after spinning before she can spin again
+    ATTACK_RANGE: 200,          // distance at which she starts spinning
+  },
   SHADE: { SIZE: 36, MOVE_SPEED: 160, MAX_HP: 22, CONTACT_DAMAGE: 8, KNOCKBACK: 240, PROJECTILE_DAMAGE: 10, PROJECTILE_SPEED: 320, PROJECTILE_LIFETIME: 1800, SHOOT_COOLDOWN: 1500, PREFERRED_DISTANCE: 280, STRAFE_JITTER: 0.4, SPAWN_WEIGHT: 0.4 },
   WEB_SHOT: { SIZE: 14, SPEED: 560, DAMAGE: 14, LIFETIME: 900, COOLDOWN: 480, SLOW_FACTOR: 0.4, SLOW_DURATION: 1800 },
   BOSS: { SIZE: 80, MAX_HP: 600, CONTACT_DAMAGE: 20, KNOCKBACK_RESIST: 0.15, MOVE_SPEED: 60, ATTACK_INTERVAL: 2200, ATTACK_INTERVAL_PHASE_2: 1800, ATTACK_INTERVAL_PHASE_3: 1400, TELEGRAPH_DURATION: 600, CHARGE_SPEED: 620, CHARGE_DURATION: 700, SPIT_PROJECTILE_COUNT: 8, SPIT_PROJECTILE_SPEED: 280, SPIT_PROJECTILE_DAMAGE: 14, SPIT_PROJECTILE_LIFETIME: 2000, SUMMON_COUNT: 2, SUMMON_INTERVAL: 5, PHASE_THRESHOLDS: [0.66, 0.33], GUARANTEED_DROP: true },
@@ -119,7 +154,7 @@ export const CONFIG = {
   COLORS: {
     BG: '#0a0a0c', FLOOR: '#1a1a20', WALL: '#3f3f46', WALL_EDGE: '#52525b',
     PLAYER: '#4ade80', PLAYER_AIM: '#fde047', PLAYER_HIT: '#fca5a5', ATTACK: '#fef08a',
-    CRAWLER: '#f87171', CRAWLER_HIT: '#fecaca', SHAMBLER: '#aab799', SHAMBLER_HIT: '#d4dbc8', SHADE: '#a78bfa', SHADE_HIT: '#ddd6fe', GAOLMAN: '#d4d4d8', GAOLMAN_HIT: '#ffffff', ROTRAT: '#a16207', ROTRAT_HIT: '#fde68a', TORMENTOR: '#7c2d12', TORMENTOR_HIT: '#fca5a5',
+    CRAWLER: '#f87171', CRAWLER_HIT: '#fecaca', SHAMBLER: '#aab799', SHAMBLER_HIT: '#d4dbc8', SHADE: '#a78bfa', SHADE_HIT: '#ddd6fe', GAOLMAN: '#d4d4d8', GAOLMAN_HIT: '#ffffff', ROTRAT: '#a16207', ROTRAT_HIT: '#fde68a', TORMENTOR: '#7c2d12', TORMENTOR_HIT: '#fca5a5', MAIDEN: '#831843', MAIDEN_HIT: '#fbcfe8',
     SHADOW_BOLT: '#7c3aed', FIREBALL: '#fb923c', WEB_SHOT: '#cbd5e1', BONE: '#e4e4e7', POTION: '#22c55e',
     LOCKED_DOOR: '#dc2626', PICKUP: '#facc15', PICKUP_ARM: '#facc15',
     ACCENT: '#a78bfa', TEXT: '#e4e4e7', MUTED: '#71717a',

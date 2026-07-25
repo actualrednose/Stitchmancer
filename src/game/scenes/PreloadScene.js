@@ -60,6 +60,8 @@ export default class PreloadScene extends Phaser.Scene {
     this.load.image('gaolman_bone', `${bp}/Enemy%20Sprites/Gaolman_Bone.png`);
     this.load.image('rotrat', `${bp}/Enemy%20Sprites/RotRat.png`);
     this.load.image('tormentor', `${bp}/Enemy%20Sprites/Tormentor.png`);
+    this.load.image('maiden', `${bp}/Enemy%20Sprites/Maiden.png`);
+    this.load.image('maiden_flail', `${bp}/Enemy%20Sprites/Maiden_Flail.png`);
 
     // --- Graft sprites (Shambler parts) ---
     this.load.image('shambler_arm', `${bp}/sprites/player/Gaol/shambler_arm.png`);

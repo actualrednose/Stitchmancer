@@ -25,6 +25,7 @@ import Shambler from '../Shambler.js';
 import Gaolman from '../Gaolman.js';
 import RotRat from '../RotRat.js';
 import Tormentor from '../Tormentor.js';
+import Maiden from '../Maiden.js';
 import Boss from '../Boss.js';
 import HealthPotion from '../HealthPotion.js';
 
@@ -32,7 +33,7 @@ import HealthPotion from '../HealthPotion.js';
 // MONSTERS — auto-discovered from class EDITOR_META
 // ============================================================================
 
-const _monsterClasses = [Crawler, Shade, Shambler, Gaolman, RotRat, Tormentor, Boss];
+const _monsterClasses = [Crawler, Shade, Shambler, Gaolman, RotRat, Tormentor, Maiden, Boss];
 
 export const MONSTERS = _monsterClasses
   .filter(C => C.EDITOR_META)
