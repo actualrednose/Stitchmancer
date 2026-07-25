@@ -222,7 +222,9 @@ export default class Maiden extends Enemy {
     // --- Attack state ---
     this.state = STATE.CHASE;
     this.stateUntil = 0;
-    this.lastSpinEndAt = 0;
+    // Initialize to current time so the Maiden doesn't immediately spin on
+    // spawn (the cooldown check is `time - lastSpinEndAt >= COOLDOWN_DURATION`).
+    this.lastSpinEndAt = scene.time.now;
 
     this.enemyType = 'maiden';
   }
@@ -238,7 +240,10 @@ export default class Maiden extends Enemy {
 
   /** Check if a spinning mace hits the player. */
   _checkMaceHit(flail, time) {
-    const player = this.scene.player;
+    // In the editor test mode, the player is stored on scene.testPlayer,
+    // not scene.player. Fall back to testPlayer so mace hits work in both
+    // the real game and the editor.
+    const player = this.scene.player || this.scene.testPlayer;
     if (!player || player.dead) return;
     if (time < player.invulnUntil) return;
     if (time < flail.lastHitAt + CONFIG.MAIDEN.SPIN_HIT_COOLDOWN) return;
@@ -251,9 +256,17 @@ export default class Maiden extends Enemy {
       const kdy = player.sprite.y - tip.y;
       const len = Math.max(Math.hypot(kdx, kdy), 1);
       player.takeDamage(CONFIG.MAIDEN.SPIN_DAMAGE, { x: kdx / len, y: kdy / len });
-      this.scene.persistentHp = player.hp;
-      this.scene.events.emit('player-hp-changed', { hp: player.hp, max: player.maxHp });
-      this.scene.shake(CONFIG.JUICE.SCREEN_SHAKE.PLAYER_HIT.duration, CONFIG.JUICE.SCREEN_SHAKE.PLAYER_HIT.intensity);
+      // Only sync persistent HP + emit events if we're in the real game
+      // (editor test mode doesn't have these).
+      if (this.scene.persistentHp !== undefined) {
+        this.scene.persistentHp = player.hp;
+      }
+      if (this.scene.events) {
+        this.scene.events.emit('player-hp-changed', { hp: player.hp, max: player.maxHp });
+      }
+      if (typeof this.scene.shake === 'function') {
+        this.scene.shake(CONFIG.JUICE.SCREEN_SHAKE.PLAYER_HIT.duration, CONFIG.JUICE.SCREEN_SHAKE.PLAYER_HIT.intensity);
+      }
       flail.lastHitAt = time;
     }
   }
