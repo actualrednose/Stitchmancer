@@ -214,10 +214,12 @@ export default class Maiden extends Enemy {
     this._facingDir = -1;
 
     // --- Two flail arms ---
+    // Pass the Phaser scene (not `this`) to FlailArm so it can access
+    // scene.game.loop.delta for verlet integration timing.
     // Left shoulder at offset (-7.5, -2), right at (5.5, -2).
     // Start phases offset by π so the maces are on opposite sides.
-    this._leftFlail = new FlailArm(this, CONFIG.MAIDEN.LEFT_SHOULDER_DX, CONFIG.MAIDEN.LEFT_SHOULDER_DY, 0);
-    this._rightFlail = new FlailArm(this, CONFIG.MAIDEN.RIGHT_SHOULDER_DX, CONFIG.MAIDEN.RIGHT_SHOULDER_DY, Math.PI);
+    this._leftFlail = new FlailArm(scene, CONFIG.MAIDEN.LEFT_SHOULDER_DX, CONFIG.MAIDEN.LEFT_SHOULDER_DY, 0);
+    this._rightFlail = new FlailArm(scene, CONFIG.MAIDEN.RIGHT_SHOULDER_DX, CONFIG.MAIDEN.RIGHT_SHOULDER_DY, Math.PI);
 
     // --- Attack state ---
     this.state = STATE.CHASE;
