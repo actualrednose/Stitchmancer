@@ -218,6 +218,19 @@ export const ENEMY_DROP_TABLES = {
     { weight: 2, factory: () => createForSlot(createSkeletalLeg, SLOT.LEG_RIGHT) },
     { weight: 2, factory: () => createSkeletalFace() },
   ],
+  // RotRat: falls back to the generic drop table for now (Demon Arms, Swift
+  // Legs, Iron Legs, Demon Eyes, Stone Face). Replace with RotRat-specific
+  // grafts once designed.
+  rotrat: [
+    { weight: 1, factory: () => createForSlot(createDemonArm, SLOT.ARM_LEFT) },
+    { weight: 1, factory: () => createForSlot(createDemonArm, SLOT.ARM_RIGHT) },
+    { weight: 1, factory: () => createForSlot(createSwiftLegs, SLOT.LEG_LEFT) },
+    { weight: 1, factory: () => createForSlot(createSwiftLegs, SLOT.LEG_RIGHT) },
+    { weight: 1, factory: () => createForSlot(createIronLegs, SLOT.LEG_LEFT) },
+    { weight: 1, factory: () => createForSlot(createIronLegs, SLOT.LEG_RIGHT) },
+    { weight: 1, factory: () => createDemonEyes() },
+    { weight: 1, factory: () => createStoneFace() },
+  ],
 };
 
 export function rollEnemyDrop(enemyType) {
