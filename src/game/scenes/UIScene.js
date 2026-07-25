@@ -24,7 +24,7 @@ export default class UIScene extends Phaser.Scene {
     this._gsHandlers = {
       'room-entered': (p) => { this.floor = p.floor; this.currentRoom = p.room; this._drawMinimap(); },
       'player-hp-changed': (p) => { this.playerHp = p.hp; this.playerMaxHp = p.max; this._drawHpBar(); },
-      'grafts-changed': (p) => { this.leftGraft = p.left; this.rightGraft = p.right; this.headGraft = p.head; this.leftLegGraft = p.leftLeg; this.rightLegGraft = p.rightLeg; this._drawGraftsPanel(); },
+      'grafts-changed': (p) => { this.leftGraft = p.left; this.rightGraft = p.right; this.headGraft = p.head; this.leftLegGraft = p.leftLeg; this.rightLegGraft = p.rightLeg; this._drawGraftsPanel(); this._drawMinimap(); },
     };
     for (const [evt, fn] of Object.entries(this._gsHandlers)) {
       gs.events.on(evt, fn);
@@ -155,14 +155,29 @@ export default class UIScene extends Phaser.Scene {
   _drawMinimap() {
     if (!this.floor || !this.currentRoom) return; const g = this.minimapGfx; g.clear();
     const { X, Y, CELL, GAP } = CONFIG.MINIMAP;
+    // Check if the player has Rat Eyes (reveals treasure rooms)
+    const gs = this.scene.get('GameScene');
+    const player = gs.player;
+    const revealTreasure = player?.grafts && Array.from(Object.values({ HEAD: 'HEAD' })).some(() => {
+      const head = player.grafts.getPart('HEAD');
+      return head && head.revealTreasure;
+    });
     const visibleRooms = new Set(); for (const room of this.floor.rooms.values()) { if (room.visited) { visibleRooms.add(room); for (const n of Object.values(room.neighbors)) if (n) visibleRooms.add(n); } }
+    // If the player has Rat Eyes, also reveal all treasure rooms (even unvisited)
+    if (revealTreasure) {
+      for (const room of this.floor.rooms.values()) {
+        if (room.type === 'TREASURE') visibleRooms.add(room);
+      }
+    }
     let minGx = Infinity, maxGx = -Infinity, minGy = Infinity, maxGy = -Infinity;
     for (const room of visibleRooms) { minGx = Math.min(minGx, room.gx); maxGx = Math.max(maxGx, room.gx); minGy = Math.min(minGy, room.gy); maxGy = Math.max(maxGy, room.gy); }
     if (minGx === Infinity) return; const cols = (maxGx - minGx + 1), rows = (maxGy - minGy + 1), mapW = cols * CELL + (cols - 1) * GAP;
     const ox = X + (180 - mapW) / 2, oy = Y;
     const vc = hexToInt(CONFIG.MINIMAP.COLOR_VISITED), cc = hexToInt(CONFIG.MINIMAP.COLOR_CURRENT), bc = hexToInt(CONFIG.MINIMAP.COLOR_BOSS), hc = hexToInt(CONFIG.MINIMAP.COLOR_HIDDEN);
+    const tc = hexToInt('#22c55e');  // treasure room color (green)
     const lc = hexToInt('#3f3f46'); g.lineStyle(2, lc, 1); const drawn = new Set();
     for (const room of visibleRooms) { const rx1 = ox + (room.gx - minGx) * (CELL + GAP) + CELL / 2, ry1 = oy + (room.gy - minGy) * (CELL + GAP) + CELL / 2; for (const n of Object.values(room.neighbors)) { if (!n || !visibleRooms.has(n)) continue; const pk = room.id < n.id ? `${room.id}-${n.id}` : `${n.id}-${room.id}`; if (drawn.has(pk)) continue; drawn.add(pk); const rx2 = ox + (n.gx - minGx) * (CELL + GAP) + CELL / 2, ry2 = oy + (n.gy - minGy) * (CELL + GAP) + CELL / 2; g.lineBetween(rx1, ry1, rx2, ry2); } }
-    for (const room of visibleRooms) { const rx = ox + (room.gx - minGx) * (CELL + GAP), ry = oy + (room.gy - minGy) * (CELL + GAP); if (!room.visited) { g.fillStyle(hc, 1); g.fillRect(rx, ry, CELL, CELL); g.lineStyle(1, 0x000000, 0.4); g.strokeRect(rx, ry, CELL, CELL); continue; } let color = vc; if (room === this.currentRoom) color = cc; else if (room.isBoss) color = bc; g.fillStyle(color, 1); g.fillRect(rx, ry, CELL, CELL); g.lineStyle(1, 0x000000, 0.4); g.strokeRect(rx, ry, CELL, CELL); }
+    for (const room of visibleRooms) { const rx = ox + (room.gx - minGx) * (CELL + GAP), ry = oy + (room.gy - minGy) * (CELL + GAP); if (!room.visited) { // Unvisited — show as hidden unless it's a treasure room revealed by Rat Eyes
+      if (revealTreasure && room.type === 'TREASURE') { g.fillStyle(tc, 0.7); g.fillRect(rx, ry, CELL, CELL); g.lineStyle(1, 0x000000, 0.4); g.strokeRect(rx, ry, CELL, CELL); } else { g.fillStyle(hc, 1); g.fillRect(rx, ry, CELL, CELL); g.lineStyle(1, 0x000000, 0.4); g.strokeRect(rx, ry, CELL, CELL); } continue; } let color = vc; if (room === this.currentRoom) color = cc; else if (room.isBoss) color = bc; else if (room.type === 'TREASURE') color = tc; g.fillStyle(color, 1); g.fillRect(rx, ry, CELL, CELL); g.lineStyle(1, 0x000000, 0.4); g.strokeRect(rx, ry, CELL, CELL); }
   }
 }

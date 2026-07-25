@@ -154,6 +154,7 @@ export const CONFIG = {
     LOCKED_DOOR: '#dc2626', PICKUP: '#facc15', PICKUP_ARM: '#facc15',
     ACCENT: '#a78bfa', TEXT: '#e4e4e7', MUTED: '#71717a',
     GAOLMAN_GRAFT: '#60a5fa',  // blue tint for Gaolman grafts on player body
+    ROTRAT_GRAFT: '#a16207',   // brown tint for RotRat grafts on player body
   },
   CONTROLS: [
     'WASD — move     |     Mouse — aim     |     Q — left arm     |     E — right arm',

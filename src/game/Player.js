@@ -59,6 +59,7 @@ export default class Player {
     this.arms = { left: { lastAttackAt: 0, attackActiveUntil: 0, attackHitSet: new Set(), side: -1 }, right: { lastAttackAt: 0, attackActiveUntil: 0, attackHitSet: new Set(), side: 1 } };
     this._walkPhase = 0; this._armSwing = { left: 0, right: 0 };
     this._healOnHit = false; this._healOnHitAmount = 0;  // Shambler Arm
+    this._swingDamageMult = 1;  // Per-swing damage multiplier (Rat Claw = 0.5)
     this._leapState = { left: { until: 0, lastAt: 0, dx: 0, dy: 0 }, right: { until: 0, lastAt: 0, dx: 0, dy: 0 } };  // Shambler Leg
     this.godMode = false;  // Debug god mode
     // Restore god mode from previous room if it was active
@@ -91,11 +92,11 @@ export default class Player {
     if (this.dead || this._destroyed) return;
     if (this.scene.paused) return;
     const arm = this.arms[which]; if (!arm) return; const now = this.scene.time.now;
-    // Clear per-swing heal state so it only applies during the swing that
-    // set it (Shambler Arm). Without this, _healOnHit stays true forever
-    // after one Shambler Arm use and leaks into subsequent swings from other
-    // arm grafts. The Shambler Arm ability.fire() re-sets it below.
+    // Clear per-swing state so it only applies during the swing that set it.
+    // Shambler Arm sets _healOnHit; Rat Claw sets _swingDamageMult. Without
+    // clearing, these leak into subsequent swings from other arm grafts.
     this._healOnHit = false; this._healOnHitAmount = 0;
+    this._swingDamageMult = 1;
     const ability = this.grafts.getArmAbility(which);
     if (ability) {
       if (now - arm.lastAttackAt < ability.cooldown) return;
@@ -159,6 +160,7 @@ export default class Player {
   _applyStatMods() { const mods = this.grafts.getStatMods(); const oldMaxHp = this.maxHp; this.maxHp = this.baseMaxHp + mods.maxHpBonus; if (this.maxHp > oldMaxHp) this.hp += (this.maxHp - oldMaxHp); this.hp = Math.min(this.hp, this.maxHp); if (this.scene?.events) this.scene.events.emit('player-hp-changed', { hp: this.hp, max: this.maxHp }); }
   get moveSpeed() { return CONFIG.PLAYER.MOVE_SPEED * this.grafts.getStatMods().moveSpeedMult; }
   get attackDamageMult() { return this.grafts.getStatMods().attackDamageMult; }
+  get attackCooldownMult() { return this.grafts.getStatMods().attackCooldownMult; }
   get attackRangeMult() { return this.grafts.getStatMods().attackRangeMult; }
   get damageTakenMult() { return this.grafts.getStatMods().damageTakenMult; }
   get trapDamageMult() { return this.grafts.getStatMods().trapDamageMult; }
@@ -320,8 +322,10 @@ export default class Player {
         if (dist > range + enemy.size / 2) continue;
         if (dist >= 1) { const ate = Math.atan2(edy, edx); let diff = ate - centerAngle; while (diff > Math.PI) diff -= Math.PI * 2; while (diff < -Math.PI) diff += Math.PI * 2; if (Math.abs(diff) > halfArc) continue; }
         const kbx = edx / Math.max(dist, 1), kby = edy / Math.max(dist, 1);
-        // God mode = instakill; otherwise normal damage
-        const dmg = this.godMode ? 99999 : Math.round(CONFIG.PLAYER.ATTACK_DAMAGE * this.attackDamageMult);
+        // God mode = instakill; otherwise normal damage.
+        // _swingDamageMult is set by abilities like Rat Claw (0.5 = half damage).
+        const baseDmg = this.godMode ? 99999 : CONFIG.PLAYER.ATTACK_DAMAGE * this.attackDamageMult;
+        const dmg = this.godMode ? 99999 : Math.round(baseDmg * (this._swingDamageMult || 1));
         enemy.takeDamage(dmg, { x: kbx, y: kby });
         arm.attackHitSet.add(enemy);
         // Shambler Arm: heal on hit

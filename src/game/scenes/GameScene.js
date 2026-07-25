@@ -399,8 +399,9 @@ export default class GameScene extends Phaser.Scene {
     const PITY_THRESHOLD = 6;
     if (this.consecutiveNonDropKills === undefined) this.consecutiveNonDropKills = 0;
     const isPity = this.consecutiveNonDropKills >= PITY_THRESHOLD;
-
-    if (isPity || Math.random() < CONFIG.CRAWLER.DROP_CHANCE) {
+    // God mode: 100% drop chance (always drop, no pity counter increment)
+    const isGodMode = this.player && this.player.godMode;
+    if (isPity || isGodMode || Math.random() < CONFIG.CRAWLER.DROP_CHANCE) {
       const part = enemy.enemyType ? rollEnemyDrop(enemy.enemyType) : rollBodyPart();
       console.log(`[drop] ${enemy.enemyType || 'unknown'} -> ${part.id}${isPity ? ' (pity)' : ''}`);
       this.consecutiveNonDropKills = 0;

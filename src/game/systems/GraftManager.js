@@ -82,20 +82,22 @@ export class GraftManager {
    * Aggregate all passive stat modifiers from equipped parts.
    *
    * Each part can contribute any combination of:
-   *   maxHpBonus        — flat HP bonus (added)
-   *   moveSpeedMult     — move speed multiplier (multiplied)
-   *   attackDamageMult  — attack damage multiplier (multiplied)
-   *   attackRangeMult   — attack range multiplier (multiplied) — melee arc radius + projectile lifetime
-   *   damageTakenMult   — incoming damage multiplier (multiplied, lower = less damage)
-   *   trapDamageMult    — trap damage multiplier (multiplied, lower = less trap damage)
+   *   maxHpBonus          — flat HP bonus (added)
+   *   moveSpeedMult       — move speed multiplier (multiplied)
+   *   attackDamageMult    — attack damage multiplier (multiplied)
+   *   attackCooldownMult  — attack cooldown multiplier (multiplied, lower = faster attacks)
+   *   attackRangeMult     — attack range multiplier (multiplied) — melee arc radius + projectile lifetime
+   *   damageTakenMult     — incoming damage multiplier (multiplied, lower = less damage)
+   *   trapDamageMult      — trap damage multiplier (multiplied, lower = less trap damage)
    *
-   * @returns {{maxHpBonus, moveSpeedMult, attackDamageMult, attackRangeMult, damageTakenMult, trapDamageMult}}
+   * @returns {{maxHpBonus, moveSpeedMult, attackDamageMult, attackCooldownMult, attackRangeMult, damageTakenMult, trapDamageMult}}
    */
   getStatMods() {
     const mods = {
       maxHpBonus: 0,
       moveSpeedMult: 1,
       attackDamageMult: 1,
+      attackCooldownMult: 1,
       attackRangeMult: 1,
       damageTakenMult: 1,
       trapDamageMult: 1,
@@ -105,12 +107,13 @@ export class GraftManager {
       const part = this.parts[slot];
       if (!part || !part.stats) continue;
 
-      if (part.stats.maxHpBonus)        mods.maxHpBonus += part.stats.maxHpBonus;
-      if (part.stats.moveSpeedMult)     mods.moveSpeedMult *= part.stats.moveSpeedMult;
-      if (part.stats.attackDamageMult)  mods.attackDamageMult *= part.stats.attackDamageMult;
-      if (part.stats.attackRangeMult)   mods.attackRangeMult *= part.stats.attackRangeMult;
-      if (part.stats.damageTakenMult)   mods.damageTakenMult *= part.stats.damageTakenMult;
-      if (part.stats.trapDamageMult)    mods.trapDamageMult *= part.stats.trapDamageMult;
+      if (part.stats.maxHpBonus)            mods.maxHpBonus += part.stats.maxHpBonus;
+      if (part.stats.moveSpeedMult)         mods.moveSpeedMult *= part.stats.moveSpeedMult;
+      if (part.stats.attackDamageMult)      mods.attackDamageMult *= part.stats.attackDamageMult;
+      if (part.stats.attackCooldownMult)    mods.attackCooldownMult *= part.stats.attackCooldownMult;
+      if (part.stats.attackRangeMult)       mods.attackRangeMult *= part.stats.attackRangeMult;
+      if (part.stats.damageTakenMult)       mods.damageTakenMult *= part.stats.damageTakenMult;
+      if (part.stats.trapDamageMult)        mods.trapDamageMult *= part.stats.trapDamageMult;
     }
 
     return mods;

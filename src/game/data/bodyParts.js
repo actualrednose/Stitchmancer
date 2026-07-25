@@ -168,6 +168,66 @@ export function createSkeletalLeg() {
 }
 
 // ============================================================================
+// ROTRAT GRAFTS
+// ============================================================================
+
+/** Rat Claw (RotRat Arm) — half damage, 1/3 cooldown. Fast weak melee. */
+export function createRatClaw() {
+  return {
+    id: 'rat_claw', name: 'Rat Claw', slot: SLOT.ARM_LEFT,
+    color: CONFIG.COLORS.ROTRAT_GRAFT, description: 'Fast weak melee. ½ damage, 1/3 cooldown.',
+    sprite: 'rotrat_arm',
+    ability: {
+      // 1/3 of the default melee cooldown
+      cooldown: Math.round(CONFIG.PLAYER.ATTACK_COOLDOWN / 3),
+      fire(player, scene, facing) {
+        // The Rat Claw is a melee attack — flag it so _updateAttack runs
+        // the melee arc. The damage is halved via attackDamageMult on the
+        // part itself (see below), but since the melee arc uses
+        // CONFIG.PLAYER.ATTACK_DAMAGE directly, we apply the halving here
+        // by setting a temporary damage multiplier on the player.
+        // Actually, the cleaner approach: Rat Claw uses the default melee
+        // arc (no projectile), so we just let tryAttack fall through to
+        // the melee path. But since this is an ability, we need to trigger
+        // the melee ourselves. We do this by NOT having a fire() that
+        // spawns a projectile — instead, the melee arc runs because
+        // attackActiveUntil is set by tryAttack. The damage is handled by
+        // _updateAttack which uses CONFIG.PLAYER.ATTACK_DAMAGE.
+        //
+        // To halve the damage, we use a per-swing damage multiplier that
+        // _updateAttack checks. This is set on the player before the swing.
+        player._swingDamageMult = 0.5;
+      },
+    },
+    // Also halve the damage stat so the tooltip is accurate and projectile
+    //grafts (if any) are affected. But since Rat Claw is melee-only, the
+    // per-swing _swingDamageMult above handles it.
+  };
+}
+
+/** Rat Eyes (RotRat Head) — reveals item (treasure) rooms on the minimap. */
+export function createRatEyes() {
+  return {
+    id: 'rat_eyes', name: 'Rat Eyes', slot: SLOT.HEAD,
+    color: CONFIG.COLORS.ROTRAT_GRAFT, description: 'Reveals item rooms on the minimap.',
+    sprite: 'rotrat_head',
+    stats: {},
+    // Special flag — UIScene checks for this to draw treasure rooms
+    revealTreasure: true,
+  };
+}
+
+/** Rat Legs (RotRat Leg) — +25% move speed, -30 max HP. */
+export function createRatLegs() {
+  return {
+    id: 'rat_legs', name: 'Rat Legs', slot: SLOT.LEG_LEFT,
+    color: CONFIG.COLORS.ROTRAT_GRAFT, description: '+25% move speed, -30 max HP.',
+    sprite: 'rotrat_leg',
+    stats: { moveSpeedMult: 1.25, maxHpBonus: -30 },
+  };
+}
+
+// ============================================================================
 // HELPERS
 // ============================================================================
 
@@ -181,6 +241,8 @@ export function createDemonArmFor(slot) { return createForSlot(createDemonArm, s
 export function createSpiderArmFor(slot) { return createForSlot(createSpiderArm, slot); }
 export function createBoneArmFor(slot) { return createForSlot(createBoneArm, slot); }
 export function createSkeletalLegFor(slot) { return createForSlot(createSkeletalLeg, slot); }
+export function createRatClawFor(slot) { return createForSlot(createRatClaw, slot); }
+export function createRatLegsFor(slot) { return createForSlot(createRatLegs, slot); }
 
 // ============================================================================
 // ENEMY DROP TABLES — each enemy drops its own limbs
@@ -218,18 +280,12 @@ export const ENEMY_DROP_TABLES = {
     { weight: 2, factory: () => createForSlot(createSkeletalLeg, SLOT.LEG_RIGHT) },
     { weight: 2, factory: () => createSkeletalFace() },
   ],
-  // RotRat: falls back to the generic drop table for now (Demon Arms, Swift
-  // Legs, Iron Legs, Demon Eyes, Stone Face). Replace with RotRat-specific
-  // grafts once designed.
   rotrat: [
-    { weight: 1, factory: () => createForSlot(createDemonArm, SLOT.ARM_LEFT) },
-    { weight: 1, factory: () => createForSlot(createDemonArm, SLOT.ARM_RIGHT) },
-    { weight: 1, factory: () => createForSlot(createSwiftLegs, SLOT.LEG_LEFT) },
-    { weight: 1, factory: () => createForSlot(createSwiftLegs, SLOT.LEG_RIGHT) },
-    { weight: 1, factory: () => createForSlot(createIronLegs, SLOT.LEG_LEFT) },
-    { weight: 1, factory: () => createForSlot(createIronLegs, SLOT.LEG_RIGHT) },
-    { weight: 1, factory: () => createDemonEyes() },
-    { weight: 1, factory: () => createStoneFace() },
+    { weight: 2, factory: () => createForSlot(createRatClaw, SLOT.ARM_LEFT) },
+    { weight: 2, factory: () => createForSlot(createRatClaw, SLOT.ARM_RIGHT) },
+    { weight: 2, factory: () => createForSlot(createRatLegs, SLOT.LEG_LEFT) },
+    { weight: 2, factory: () => createForSlot(createRatLegs, SLOT.LEG_RIGHT) },
+    { weight: 2, factory: () => createRatEyes() },
   ],
   // Tormentor: falls back to the generic drop table for now. Replace with
   // Tormentor-specific grafts (whip-related?) once designed.
