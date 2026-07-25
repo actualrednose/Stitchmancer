@@ -52,7 +52,7 @@ export const CONFIG = {
   },
   ROTRAT: {
     SIZE: 28,                   // visual hitbox size (smaller than other enemies)
-    MOVE_SPEED: 105,            // 1.5x Shambler speed (70 * 1.5)
+    MOVE_SPEED: 150,            // 
     MAX_HP: 18,                 // 50% of Shambler HP (35 * 0.5, rounded)
     CONTACT_DAMAGE: 8,          // 50% of Shambler damage (15 * 0.5, rounded)
     KNOCKBACK: 220,             // same as Shambler
