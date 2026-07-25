@@ -3,3 +3,8 @@ node_modules/
 .env
 *.log
 db/
+
+# Build artifacts
+dist/
+desktop/game/
+out/

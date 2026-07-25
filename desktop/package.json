@@ -1,0 +1,8 @@
+{
+  "name": "stitchmancer",
+  "version": "0.1.0",
+  "description": "Stitchmancer — graft what you kill",
+  "main": "main.cjs",
+  "author": "actualrednose",
+  "license": "MIT"
+}
