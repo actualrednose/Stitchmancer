@@ -272,6 +272,47 @@ export function createMaidenLeg() {
 }
 
 // ============================================================================
+// TORMENTOR GRAFTS
+// ============================================================================
+
+/** Tormentor Head — getting hit increases damage by 25% for 3s (player flashes red). */
+export function createTormentorHead() {
+  return {
+    id: 'tormentor_head', name: 'Tormentor Head', slot: SLOT.HEAD,
+    color: CONFIG.COLORS.TORMENTOR_GRAFT, description: '+25% damage for 3s when hit. Flashes red.',
+    sprite: 'tormentor_head',
+    stats: {},
+    enrageOnHit: true,
+  };
+}
+
+/** Tormentor Arm — whip attack (verlet chain, like the Tormentor enemy). */
+export function createTormentorArm() {
+  return {
+    id: 'tormentor_arm', name: 'Tormentor Arm', slot: SLOT.ARM_LEFT,
+    color: CONFIG.COLORS.TORMENTOR_GRAFT, description: 'Whip attack. 28 damage, 1.1s cooldown.',
+    sprite: 'tormentor_arm',
+    ability: {
+      cooldown: CONFIG.PLAYER_WHIP.COOLDOWN,
+      fire(player, scene, facing) {
+        player._startWhip();
+      },
+    },
+  };
+}
+
+/** Tormentor Leg — +50% speed for 5s after killing a monster. */
+export function createTormentorLeg() {
+  return {
+    id: 'tormentor_leg', name: 'Tormentor Leg', slot: SLOT.LEG_LEFT,
+    color: CONFIG.COLORS.TORMENTOR_GRAFT, description: '+50% speed for 5s after a kill.',
+    sprite: 'tormentor_leg',
+    stats: {},
+    bloodlustOnKill: true,
+  };
+}
+
+// ============================================================================
 // HELPERS
 // ============================================================================
 
@@ -289,6 +330,8 @@ export function createRatClawFor(slot) { return createForSlot(createRatClaw, slo
 export function createRatLegsFor(slot) { return createForSlot(createRatLegs, slot); }
 export function createMaidenArmFor(slot) { return createForSlot(createMaidenArm, slot); }
 export function createMaidenLegFor(slot) { return createForSlot(createMaidenLeg, slot); }
+export function createTormentorArmFor(slot) { return createForSlot(createTormentorArm, slot); }
+export function createTormentorLegFor(slot) { return createForSlot(createTormentorLeg, slot); }
 
 // ============================================================================
 // ENEMY DROP TABLES — each enemy drops its own limbs
@@ -333,17 +376,12 @@ export const ENEMY_DROP_TABLES = {
     { weight: 2, factory: () => createForSlot(createRatLegs, SLOT.LEG_RIGHT) },
     { weight: 2, factory: () => createRatEyes() },
   ],
-  // Tormentor: falls back to the generic drop table for now. Replace with
-  // Tormentor-specific grafts (whip-related?) once designed.
   tormentor: [
-    { weight: 1, factory: () => createForSlot(createDemonArm, SLOT.ARM_LEFT) },
-    { weight: 1, factory: () => createForSlot(createDemonArm, SLOT.ARM_RIGHT) },
-    { weight: 1, factory: () => createForSlot(createSwiftLegs, SLOT.LEG_LEFT) },
-    { weight: 1, factory: () => createForSlot(createSwiftLegs, SLOT.LEG_RIGHT) },
-    { weight: 1, factory: () => createForSlot(createIronLegs, SLOT.LEG_LEFT) },
-    { weight: 1, factory: () => createForSlot(createIronLegs, SLOT.LEG_RIGHT) },
-    { weight: 1, factory: () => createDemonEyes() },
-    { weight: 1, factory: () => createStoneFace() },
+    { weight: 2, factory: () => createForSlot(createTormentorArm, SLOT.ARM_LEFT) },
+    { weight: 2, factory: () => createForSlot(createTormentorArm, SLOT.ARM_RIGHT) },
+    { weight: 2, factory: () => createForSlot(createTormentorLeg, SLOT.LEG_LEFT) },
+    { weight: 2, factory: () => createForSlot(createTormentorLeg, SLOT.LEG_RIGHT) },
+    { weight: 2, factory: () => createTormentorHead() },
   ],
   maiden: [
     { weight: 2, factory: () => createForSlot(createMaidenArm, SLOT.ARM_LEFT) },

@@ -142,6 +142,36 @@ export const CONFIG = {
   THORNS: {
     DAMAGE: 9,                  // damage reflected to enemies on contact (Maiden Leg)
   },
+  ENRAGE: {
+    // Tormentor Head: getting hit increases damage by 25% for 3s
+    DAMAGE_MULT: 1.25,          // multiplicative with attackDamageMult
+    DURATION: 3000,             // 3 seconds
+    FLASH_COLOR: 0xef4444,      // red flash on the player while enraged
+  },
+  BLOODLUST: {
+    // Tormentor Leg: +50% speed after killing a monster for 5s
+    SPEED_MULT: 1.5,            // multiplicative with moveSpeedMult
+    DURATION: 5000,             // 5 seconds
+  },
+  PLAYER_WHIP: {
+    // Tormentor Arm: whip attack (verlet chain, like the Tormentor enemy)
+    SEGMENTS: 8,                // number of chain segments
+    SEGMENT_LENGTH: 14,         // px between segments (total reach ~112px)
+    DRAG: 0.92,                 // verlet velocity retention
+    WIDTH: 3,                   // line width for rendering
+    COLOR: 0x92400e,            // dark brown leather
+    TIP_COLOR: 0xb45309,        // lighter tip
+    TELEGRAPH_DURATION: 500,    // ms to draw back the whip before striking
+    STRIKE_DURATION: 180,       // ms the whip extends toward the player
+    STRIKE_REACH: 180,          // px the whip tip travels during a strike
+    DAMAGE: 28,                 // heavy damage
+    COOLDOWN: 1100,             // ms between strikes
+    // Anchor: offset from player sprite center (in source pixels) where the
+    // whip attaches. The player sprite is 18×18; center is (9, 9). The whip
+    // attaches at the right side of the torso (offset 5, 2 from center).
+    ANCHOR_DX: 5,
+    ANCHOR_DY: 2,
+  },
   TRAP: {
     DAMAGE: 10,           // damage per tick
     COOLDOWN: 800,        // ms between damage ticks while standing on trap
@@ -175,6 +205,7 @@ export const CONFIG = {
     GAOLMAN_GRAFT: '#60a5fa',  // blue tint for Gaolman grafts on player body
     ROTRAT_GRAFT: '#a16207',   // brown tint for RotRat grafts on player body
     MAIDEN_GRAFT: '#831843',   // dark pink tint for Maiden grafts on player body
+    TORMENTOR_GRAFT: '#7c2d12', // dark red-brown tint for Tormentor grafts on player body
   },
   CONTROLS: [
     'WASD — move     |     Mouse — aim     |     Q — left arm     |     E — right arm',

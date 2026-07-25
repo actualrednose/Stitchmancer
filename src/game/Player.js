@@ -66,6 +66,21 @@ export default class Player {
     this._macePhase = 0;          // current spin angle (radians)
     this._maceSprite = null;      // mace sprite (created on first spin)
     this._maceHitTracker = {};    // enemy.id → lastHitAt timestamp (per-enemy cooldown)
+    // Tormentor Head: enrage state (damage boost after getting hit)
+    this._enrageUntil = 0;        // timestamp when enrage expires
+    this._enrageWasActive = false; // for detecting enrage ending (to clear tint)
+    // Tormentor Leg: bloodlust state (speed boost after killing)
+    this._bloodlustUntil = 0;     // timestamp when bloodlust expires
+    // Tormentor Arm: whip state (verlet chain, like the Tormentor enemy)
+    this._whipState = 'idle';     // 'idle' | 'telegraph' | 'strike' | 'recover'
+    this._whipStateUntil = 0;
+    this._whipSegs = [];          // verlet chain segments
+    this._whipGfx = null;         // graphics object for rendering
+    this._whipStrikeStartX = 0;   // whip tip position at strike start
+    this._whipStrikeStartY = 0;
+    this._whipStrikeTargetX = 0;  // target position (snapshot at telegraph)
+    this._whipStrikeTargetY = 0;
+    this._whipHit = false;        // whether the strike has dealt damage
     this.godMode = false;  // Debug god mode
     // Restore god mode from previous room if it was active
     if (scene.persistentGodMode) this.godMode = scene.persistentGodMode;
@@ -163,8 +178,20 @@ export default class Player {
   }
   equipGraft(part) { const prev = this.grafts.equip(part); this._applyStatMods(); this._refreshGraftIndicators(); this._emitGraftsChanged(); return prev; }
   _applyStatMods() { const mods = this.grafts.getStatMods(); const oldMaxHp = this.maxHp; this.maxHp = this.baseMaxHp + mods.maxHpBonus; if (this.maxHp > oldMaxHp) this.hp += (this.maxHp - oldMaxHp); this.hp = Math.min(this.hp, this.maxHp); if (this.scene?.events) this.scene.events.emit('player-hp-changed', { hp: this.hp, max: this.maxHp }); }
-  get moveSpeed() { return CONFIG.PLAYER.MOVE_SPEED * this.grafts.getStatMods().moveSpeedMult; }
-  get attackDamageMult() { return this.grafts.getStatMods().attackDamageMult; }
+  get moveSpeed() {
+    let speed = CONFIG.PLAYER.MOVE_SPEED * this.grafts.getStatMods().moveSpeedMult;
+    // Bloodlust (Tormentor Leg): +50% speed after killing
+    if (this.scene.time.now < this._bloodlustUntil) speed *= CONFIG.BLOODLUST.SPEED_MULT;
+    return speed;
+  }
+  get attackDamageMult() {
+    let mult = this.grafts.getStatMods().attackDamageMult;
+    // Enrage (Tormentor Head): +25% damage after getting hit
+    if (this.scene.time.now < this._enrageUntil) mult *= CONFIG.ENRAGE.DAMAGE_MULT;
+    return mult;
+  }
+  get isEnraged() { return this.scene.time.now < this._enrageUntil; }
+  get isBloodlust() { return this.scene.time.now < this._bloodlustUntil; }
   get attackCooldownMult() { return this.grafts.getStatMods().attackCooldownMult; }
   get attackRangeMult() { return this.grafts.getStatMods().attackRangeMult; }
   get damageTakenMult() { return this.grafts.getStatMods().damageTakenMult; }
@@ -269,6 +296,11 @@ export default class Player {
     const actualDamage = Math.round(amount * this.damageTakenMult); this.hp = Math.max(0, this.hp - actualDamage); this.invulnUntil = now + CONFIG.PLAYER.INVULN_AFTER_HIT;
     const flashTint = hexToInt(CONFIG.COLORS.PLAYER_HIT); for (const bp of Object.values(this.bodyParts)) bp.sprite.setTint(flashTint); this._flashTimer = 120;
     if (knockbackDir) { const k = CONFIG.PLAYER.KNOCKBACK; this.sprite.body.setVelocity(knockbackDir.x * k, knockbackDir.y * k); }
+    // Tormentor Head: enrage — getting hit increases damage by 25% for 3s
+    const head = this.grafts.getPart(SLOT.HEAD);
+    if (head && head.enrageOnHit) {
+      this._enrageUntil = now + CONFIG.ENRAGE.DURATION;
+    }
     if (this.hp <= 0) this.die(); return true;
   }
   die() { if (this.dead) return; this.dead = true; this.sprite.body.setVelocity(0, 0); for (const bp of Object.values(this.bodyParts)) bp.sprite.setTint(0x52525b); if (this.scene.onPlayerDeath) this.scene.onPlayerDeath(); }
@@ -315,8 +347,26 @@ export default class Player {
     const aimDx = pointer.worldX - px, aimDy = pointer.worldY - py, aimLen = Math.sqrt(aimDx * aimDx + aimDy * aimDy);
     if (aimLen > 0.1) { const nx = aimDx / aimLen, ny = aimDy / aimLen; this.facing = { x: nx, y: ny, angle: Math.atan2(ny, nx) }; this.aimLine.clear(); const yellow = hexToInt(CONFIG.COLORS.PLAYER_AIM); this.aimLine.lineStyle(3, yellow, 1); this.aimLine.lineBetween(px, py, px + nx * CONFIG.PLAYER.AIM_LINE_LENGTH, py + ny * CONFIG.PLAYER.AIM_LINE_LENGTH); this.aimLine.fillStyle(yellow, 1); this.aimLine.fillCircle(px + nx * CONFIG.PLAYER.AIM_LINE_LENGTH, py + ny * CONFIG.PLAYER.AIM_LINE_LENGTH, 5); }
     if (this._flashTimer && this._flashTimer > 0) { this._flashTimer -= this.scene.game.loop.delta; if (this._flashTimer <= 0) { this._flashTimer = 0; this._refreshGraftIndicators(); } }
+    // Enrage red flash (Tormentor Head) — tint the player red while enraged
+    // and not already flashing from a hit
+    if (this._flashTimer <= 0) {
+      if (this.isEnraged) {
+        const enrageTint = CONFIG.ENRAGE.FLASH_COLOR;
+        for (const bp of Object.values(this.bodyParts)) {
+          // Only tint default-texture parts (not custom sprites)
+          if (!bp.sprite.texture || bp.sprite.texture.key === bp.layout.texture) {
+            bp.sprite.setTint(enrageTint);
+          }
+        }
+      } else if (!this._enrageWasActive) {
+        // Enrage just ended — refresh to clear the red tint
+        this._refreshGraftIndicators();
+      }
+      this._enrageWasActive = this.isEnraged;
+    }
     this._updateAttack();
     this._updateMaceSpin();
+    this._updateWhip();
   }
   _updateAttack() {
     this.attackGfx.clear();
@@ -443,6 +493,174 @@ export default class Player {
     }
   }
 
+  // =========================================================================
+  // Tormentor Arm: whip ability (verlet chain, like the Tormentor enemy)
+  // =========================================================================
+
+  /** Get the world position of the whip anchor (right side of torso). */
+  _getWhipAnchor() {
+    const cfg = CONFIG.PLAYER_WHIP;
+    // The player sprite is 18×18 with default scale ~1.6. Use the same
+    // scale as the torso body part for the anchor offset.
+    const torsoLayout = BODY_LAYOUT.torso;
+    const scale = torsoLayout.scale;
+    return {
+      x: this.sprite.x + cfg.ANCHOR_DX * scale,
+      y: this.sprite.y + cfg.ANCHOR_DY * scale,
+    };
+  }
+
+  /** Start the whip attack: telegraph → strike → recover. */
+  _startWhip() {
+    if (this._whipState !== 'idle') return;
+    const cfg = CONFIG.PLAYER_WHIP;
+    const now = this.scene.time.now;
+
+    // Initialize whip segments if not already done
+    if (this._whipSegs.length === 0) {
+      const anchor = this._getWhipAnchor();
+      for (let i = 0; i < cfg.SEGMENTS; i++) {
+        this._whipSegs.push({ x: anchor.x, y: anchor.y, ox: anchor.x, oy: anchor.y });
+      }
+    }
+    // Create the graphics object if not already done
+    if (!this._whipGfx) {
+      this._whipGfx = this.scene.add.graphics();
+      this._whipGfx.setDepth(5);  // above player limbs
+    }
+
+    // Start telegraph — snapshot the target (aim direction, not enemy position,
+    // so the whip strikes toward where the player is aiming)
+    this._whipState = 'telegraph';
+    this._whipStateUntil = now + cfg.TELEGRAPH_DURATION;
+    this._whipStrikeTargetX = this.sprite.x + this.facing.x * cfg.STRIKE_REACH;
+    this._whipStrikeTargetY = this.sprite.y + this.facing.y * cfg.STRIKE_REACH;
+    this._whipHit = false;
+  }
+
+  /** Per-frame whip update: verlet physics, state transitions, hit detection. */
+  _updateWhip() {
+    if (this._whipState === 'idle') {
+      if (this._whipGfx) this._whipGfx.clear();
+      return;
+    }
+
+    const cfg = CONFIG.PLAYER_WHIP;
+    const segs = this._whipSegs;
+    const anchor = this._getWhipAnchor();
+    const now = this.scene.time.now;
+    const dt = Math.min(this.scene.game.loop.delta / 1000, 0.05);
+
+    // --- Verlet integration for segments 1..N ---
+    for (let i = 1; i < segs.length; i++) {
+      const s = segs[i];
+      const vx = (s.x - s.ox) * cfg.DRAG;
+      const vy = (s.y - s.oy) * cfg.DRAG;
+      s.ox = s.x; s.oy = s.y;
+      s.x += vx; s.y += vy;
+    }
+
+    // --- Pin segment 0 to anchor ---
+    segs[0].x = anchor.x; segs[0].y = anchor.y;
+    segs[0].ox = anchor.x; segs[0].oy = anchor.y;
+
+    // --- Distance constraints ---
+    for (let iter = 0; iter < 3; iter++) {
+      for (let i = 1; i < segs.length; i++) {
+        const a = segs[i - 1], b = segs[i];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const dist = Math.max(Math.hypot(dx, dy), 0.001);
+        const diff = (dist - cfg.SEGMENT_LENGTH) / dist;
+        if (i === 1) { b.x -= dx * diff; b.y -= dy * diff; }
+        else { a.x += dx * diff * 0.5; a.y += dy * diff * 0.5; b.x -= dx * diff * 0.5; b.y -= dy * diff * 0.5; }
+      }
+    }
+
+    // --- State-specific behavior ---
+    if (this._whipState === 'telegraph') {
+      // Draw the whip back (away from the target)
+      const awayX = this.sprite.x - this._whipStrikeTargetX;
+      const awayY = this.sprite.y - this._whipStrikeTargetY;
+      const len = Math.max(Math.hypot(awayX, awayY), 0.001);
+      const tip = segs[segs.length - 1];
+      tip.x += (awayX / len) * 3;
+      tip.y += (awayY / len) * 3;
+
+      if (now >= this._whipStateUntil) {
+        // Transition to strike
+        this._whipState = 'strike';
+        this._whipStateUntil = now + cfg.STRIKE_DURATION;
+        this._whipStrikeStartX = tip.x;
+        this._whipStrikeStartY = tip.y;
+        // Extend the target to full reach
+        const dx = this._whipStrikeTargetX - this._whipStrikeStartX;
+        const dy = this._whipStrikeTargetY - this._whipStrikeStartY;
+        const dlen = Math.max(Math.hypot(dx, dy), 0.001);
+        this._whipStrikeTargetX = this._whipStrikeStartX + (dx / dlen) * cfg.STRIKE_REACH;
+        this._whipStrikeTargetY = this._whipStrikeStartY + (dy / dlen) * cfg.STRIKE_REACH;
+      }
+    } else if (this._whipState === 'strike') {
+      // Lerp the tip toward the strike target (ease-out cubic)
+      const elapsed = now - (this._whipStateUntil - cfg.STRIKE_DURATION);
+      const t = Math.min(1, elapsed / cfg.STRIKE_DURATION);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const tip = segs[segs.length - 1];
+      tip.x = this._whipStrikeStartX + (this._whipStrikeTargetX - this._whipStrikeStartX) * eased;
+      tip.y = this._whipStrikeStartY + (this._whipStrikeTargetY - this._whipStrikeStartY) * eased;
+      tip.ox = tip.x; tip.oy = tip.y;
+
+      // Check hit
+      if (!this._whipHit) {
+        const enemies = this.scene.enemies;
+        if (enemies) {
+          for (const enemy of enemies) {
+            if (!enemy.alive) continue;
+            const dist = Math.hypot(tip.x - enemy.x, tip.y - enemy.y);
+            if (dist < (enemy.size || 36) / 2 + 8) {
+              const kdx = enemy.x - tip.x, kdy = enemy.y - tip.y;
+              const klen = Math.max(Math.hypot(kdx, kdy), 1);
+              const dmg = this.godMode ? 99999 : Math.round(cfg.DAMAGE * this.attackDamageMult);
+              enemy.takeDamage(dmg, { x: kdx / klen, y: kdy / klen });
+              this._whipHit = true;
+              break;  // one hit per strike
+            }
+          }
+        }
+      }
+
+      if (now >= this._whipStateUntil) {
+        this._whipState = 'recover';
+        this._whipStateUntil = now + 300;  // brief recovery
+      }
+    } else if (this._whipState === 'recover') {
+      if (now >= this._whipStateUntil) {
+        this._whipState = 'idle';
+      }
+    }
+
+    // --- Render the whip ---
+    if (this._whipGfx) {
+      this._whipGfx.clear();
+      for (let i = 0; i < segs.length - 1; i++) {
+        const a = segs[i], b = segs[i + 1];
+        const widthRatio = 1 - (i / (segs.length - 1));
+        const w = Math.max(1, cfg.WIDTH * widthRatio);
+        const color = i < segs.length - 2 ? cfg.COLOR : cfg.TIP_COLOR;
+        this._whipGfx.lineStyle(w, color, 1);
+        this._whipGfx.lineBetween(a.x, a.y, b.x, b.y);
+      }
+      // Tip circle
+      const tip = segs[segs.length - 1];
+      this._whipGfx.fillStyle(cfg.TIP_COLOR, 1);
+      this._whipGfx.fillCircle(tip.x, tip.y, 3);
+    }
+  }
+
+  /** Trigger bloodlust (Tormentor Leg) — called when the player kills an enemy. */
+  triggerBloodlust() {
+    this._bloodlustUntil = this.scene.time.now + CONFIG.BLOODLUST.DURATION;
+  }
+
   destroy() {
     this._destroyed = true;
     if (this._keyQHandler) this.scene.input.keyboard.off('keydown-Q', this._keyQHandler);
@@ -452,6 +670,7 @@ export default class Player {
     if (this._keyHHandler) this.scene.input.keyboard.off('keydown-H', this._keyHHandler);
     this.aimLine.destroy(); this.attackGfx.destroy(); this.label.destroy(); this.sprite.destroy();
     if (this._maceSprite && this._maceSprite.active) this._maceSprite.destroy();
+    if (this._whipGfx) this._whipGfx.destroy();
     if (this.shadow && this.shadow.active) this.shadow.destroy();
     for (const bp of Object.values(this.bodyParts || {})) { if (bp.sprite && bp.sprite.active) bp.sprite.destroy(); }
   }

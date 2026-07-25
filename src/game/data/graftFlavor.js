@@ -111,6 +111,22 @@ export const GRAFT_FLAVOR = {
     title: 'Leg of the Maiden',
     description: 'Enemies take 9 damage on contact.',
   },
+
+  // =========================================================================
+  // TORMENTOR GRAFTS
+  // =========================================================================
+  tormentor_head: {
+    title: 'Head of the Tormentor',
+    description: '+25% damage for 3s when hit. Flashes red.',
+  },
+  tormentor_arm: {
+    title: 'Arm of the Tormentor',
+    description: 'Whip attack. 28 damage, 1.1s cooldown.',
+  },
+  tormentor_leg: {
+    title: 'Leg of the Tormentor',
+    description: '+50% speed for 5s after a kill.',
+  },
 };
 
 /**

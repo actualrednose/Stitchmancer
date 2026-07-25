@@ -376,6 +376,17 @@ export default class GameScene extends Phaser.Scene {
     if (i >= 0) this.enemies.splice(i, 1);
     this.stats.enemiesKilled++;
 
+    // Tormentor Leg: bloodlust — +50% speed for 5s after a kill
+    if (this.player && this.player.alive !== false) {
+      const hasBloodlust = Object.values(SLOT).some(slot => {
+        const part = this.player.grafts.getPart(slot);
+        return part && part.bloodlustOnKill;
+      });
+      if (hasBloodlust && this.player.triggerBloodlust) {
+        this.player.triggerBloodlust();
+      }
+    }
+
     this._playEnemyDeathEffects(enemy);
     this._rollEnemyDrop(enemy);
     this._checkRoomCleared();
