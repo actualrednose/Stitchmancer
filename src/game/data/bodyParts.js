@@ -137,6 +137,7 @@ export function createSkeletalFace() {
   return {
     id: 'skeletal_face', name: 'Skeletal Face', slot: SLOT.HEAD,
     color: CONFIG.COLORS.GAOLMAN_GRAFT, description: '+15% attack range (melee and ranged).',
+    sprite: 'gaolman_head',
     stats: { attackRangeMult: 1.15 },
   };
 }
@@ -146,6 +147,7 @@ export function createBoneArm() {
   return {
     id: 'bone_arm', name: 'Bone Arm', slot: SLOT.ARM_LEFT,
     color: CONFIG.COLORS.GAOLMAN_GRAFT, description: 'Throws a spinning bone. 18 damage, 900ms cooldown.',
+    sprite: 'gaolman_arm',
     ability: {
       cooldown: CONFIG.BONE_THROW.COOLDOWN,
       fire(player, scene, facing) {
@@ -163,6 +165,7 @@ export function createSkeletalLeg() {
   return {
     id: 'skeletal_leg', name: 'Skeletal Leg', slot: SLOT.LEG_LEFT,
     color: CONFIG.COLORS.GAOLMAN_GRAFT, description: '-50% trap damage. Two legs negate traps entirely.',
+    sprite: 'gaolman_leg',
     stats: { trapDamageMult: 0.5 },
   };
 }
