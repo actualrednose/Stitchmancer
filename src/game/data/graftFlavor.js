@@ -99,16 +99,18 @@ export const GRAFT_FLAVOR = {
 
 /**
  * Get the flavor text for a graft. Falls back to the graft's name and
- * description if no entry exists in GRAFT_FLAVOR.
+ * description if no entry exists in GRAFT_FLAVOR. Appends '!' to the title.
  * @param {object} part — the graft object (has id, name, description)
  * @returns {{title: string, description: string}}
  */
 export function getGraftFlavor(part) {
   const flavor = GRAFT_FLAVOR[part.id];
-  if (flavor) return flavor;
+  if (flavor) {
+    return { title: flavor.title + '!', description: flavor.description };
+  }
   // Fallback: use the graft's own name and description
   return {
-    title: part.name || part.id,
+    title: (part.name || part.id) + '!',
     description: part.description || '',
   };
 }

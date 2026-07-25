@@ -104,14 +104,20 @@ export class Floor {
  * @returns {Floor}
  */
 export function generateFloor(floorIndex = 1, seed) {
-  const { MIN_ROOMS, MAX_ROOMS } = CONFIG.FLOOR;
+  const { MIN_ROOMS, MAX_ROOMS, ROOMS_PER_FLOOR } = CONFIG.FLOOR;
 
   // Seed the RNG for this floor — either with the provided seed (for
   // reproducibility) or a fresh random one.
   const actualSeed = (seed != null) ? seed : reseed();
 
+  // Each subsequent floor adds ROOMS_PER_FLOOR to both min and max room
+  // counts. Floor 1: 7-14, Floor 2: 9-16, Floor 3: 11-18, etc.
+  const floorBonus = ROOMS_PER_FLOOR * (floorIndex - 1);
+  const minRooms = MIN_ROOMS + floorBonus;
+  const maxRooms = MAX_ROOMS + floorBonus;
+
   // Pick a random target room count within the configured range
-  const target = rng.int(MIN_ROOMS, MAX_ROOMS);
+  const target = rng.int(minRooms, maxRooms);
 
   const rooms = new Map();
   let nextId = 0;

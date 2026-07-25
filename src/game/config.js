@@ -137,7 +137,7 @@ export const CONFIG = {
     DAMP: 0.85,            // rotation decay per frame when not moving
     SPEED_CAP: 2,          // max multiplier on cycle speed (caps knockback/leap wobble)
   },
-  FLOOR: { MIN_ROOMS: 5, MAX_ROOMS: 10, BOSS_ROOM_MIN_DISTANCE: 3, ROOM_TYPE_WEIGHTS: { ENEMY: 3, EMPTY: 2, TREASURE: 1 } },
+  FLOOR: { MIN_ROOMS: 7, MAX_ROOMS: 14, ROOMS_PER_FLOOR: 2, BOSS_ROOM_MIN_DISTANCE: 3, ROOM_TYPE_WEIGHTS: { ENEMY: 3, EMPTY: 2, TREASURE: 1 } },
   FLOOR_THEMES: ['Gaol'],  // will grow: 'Gaol', 'Catacombs', 'Forge', etc.
   POTION: { SIZE: 28, HEAL_AMOUNT: 40, PICKUP_RADIUS: 50 },
   JUICE: {
