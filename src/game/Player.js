@@ -1,4 +1,4 @@
-import Phaser from './phaserg.js';
+import Phaser from 'phaser';
 import { CONFIG, hexToInt } from './config.js';
 import { GraftManager, SLOT } from './systems/GraftManager.js';
 import audio from './AudioManager.js';
