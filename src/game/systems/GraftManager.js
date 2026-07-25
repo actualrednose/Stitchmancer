@@ -89,8 +89,9 @@ export class GraftManager {
    *   attackRangeMult     — attack range multiplier (multiplied) — melee arc radius + projectile lifetime
    *   damageTakenMult     — incoming damage multiplier (multiplied, lower = less damage)
    *   trapDamageMult      — trap damage multiplier (multiplied, lower = less trap damage)
+   *   thornsDamage        — flat damage reflected to enemies on contact (added)
    *
-   * @returns {{maxHpBonus, moveSpeedMult, attackDamageMult, attackCooldownMult, attackRangeMult, damageTakenMult, trapDamageMult}}
+   * @returns {{maxHpBonus, moveSpeedMult, attackDamageMult, attackCooldownMult, attackRangeMult, damageTakenMult, trapDamageMult, thornsDamage}}
    */
   getStatMods() {
     const mods = {
@@ -101,6 +102,7 @@ export class GraftManager {
       attackRangeMult: 1,
       damageTakenMult: 1,
       trapDamageMult: 1,
+      thornsDamage: 0,
     };
 
     for (const slot of Object.values(SLOT)) {
@@ -114,6 +116,7 @@ export class GraftManager {
       if (part.stats.attackRangeMult)       mods.attackRangeMult *= part.stats.attackRangeMult;
       if (part.stats.damageTakenMult)       mods.damageTakenMult *= part.stats.damageTakenMult;
       if (part.stats.trapDamageMult)        mods.trapDamageMult *= part.stats.trapDamageMult;
+      if (part.stats.thornsDamage)          mods.thornsDamage += part.stats.thornsDamage;
     }
 
     return mods;

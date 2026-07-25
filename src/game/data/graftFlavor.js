@@ -95,6 +95,22 @@ export const GRAFT_FLAVOR = {
     title: 'Legs of the RotRat',
     description: '+25% move speed, -30 max HP.',
   },
+
+  // =========================================================================
+  // MAIDEN GRAFTS
+  // =========================================================================
+  maiden_head: {
+    title: 'Head of the Maiden',
+    description: 'Melee hits: 20% chance to fear enemies for 2s.',
+  },
+  maiden_arm: {
+    title: 'Arm of the Maiden',
+    description: 'Spinning mace. 20 damage, 1.2s cooldown.',
+  },
+  maiden_leg: {
+    title: 'Leg of the Maiden',
+    description: 'Enemies take 9 damage on contact.',
+  },
 };
 
 /**

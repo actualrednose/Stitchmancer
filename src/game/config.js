@@ -123,6 +123,24 @@ export const CONFIG = {
     SIZE: 18, SPEED: 380, DAMAGE: 18, LIFETIME: 1600, COOLDOWN: 900,
     ROTATION_SPEED: 720,  // deg/sec — bone spins as it flies (same as Gaolman's)
   },
+  PLAYER_MACE: {
+    // Player's spinning mace ability (Maiden Arm graft)
+    SPIN_RADIUS: 60,            // px from player center that the mace orbits
+    SPIN_SPEED: 12,             // rad/sec — faster than the Maiden enemy's
+    SPIN_DURATION: 1500,        // ms the mace spins when triggered
+    COOLDOWN: 1200,             // ms between spins
+    DAMAGE: 20,                 // damage per mace hit
+    HIT_COOLDOWN: 250,          // ms between damage ticks per enemy
+    SCALE: 1.5,                 // mace sprite scale (maiden_flail is 9x19)
+  },
+  FEAR: {
+    CHANCE: 0.20,               // 20% chance on melee hit (Maiden Head)
+    DURATION: 2000,             // 2 seconds
+    SPEED_MULT: 1.0,            // feared enemies move at normal speed (just reversed)
+  },
+  THORNS: {
+    DAMAGE: 9,                  // damage reflected to enemies on contact (Maiden Leg)
+  },
   TRAP: {
     DAMAGE: 10,           // damage per tick
     COOLDOWN: 800,        // ms between damage ticks while standing on trap
@@ -155,6 +173,7 @@ export const CONFIG = {
     ACCENT: '#a78bfa', TEXT: '#e4e4e7', MUTED: '#71717a',
     GAOLMAN_GRAFT: '#60a5fa',  // blue tint for Gaolman grafts on player body
     ROTRAT_GRAFT: '#a16207',   // brown tint for RotRat grafts on player body
+    MAIDEN_GRAFT: '#831843',   // dark pink tint for Maiden grafts on player body
   },
   CONTROLS: [
     'WASD — move     |     Mouse — aim     |     Q — left arm     |     E — right arm',

@@ -231,6 +231,46 @@ export function createRatLegs() {
 }
 
 // ============================================================================
+// MAIDEN GRAFTS
+// ============================================================================
+
+/** Maiden Head — melee attacks have a 20% chance to cause fear for 2s. */
+export function createMaidenHead() {
+  return {
+    id: 'maiden_head', name: 'Maiden Head', slot: SLOT.HEAD,
+    color: CONFIG.COLORS.MAIDEN_GRAFT, description: 'Melee hits: 20% chance to fear enemies for 2s.',
+    sprite: 'maiden_head',
+    stats: {},
+    fearOnHit: { chance: CONFIG.FEAR.CHANCE, duration: CONFIG.FEAR.DURATION },
+  };
+}
+
+/** Maiden Arm — spinning mace attack (identical to Maiden enemy's mace). */
+export function createMaidenArm() {
+  return {
+    id: 'maiden_arm', name: 'Maiden Arm', slot: SLOT.ARM_LEFT,
+    color: CONFIG.COLORS.MAIDEN_GRAFT, description: 'Spinning mace. 20 damage, 1.2s cooldown.',
+    // No custom sprite — the mace is rendered dynamically during the spin
+    ability: {
+      cooldown: CONFIG.PLAYER_MACE.COOLDOWN,
+      fire(player, scene, facing) {
+        player._startMaceSpin();
+      },
+    },
+  };
+}
+
+/** Maiden Leg — thorns: enemies take 9 damage when they hit the player. */
+export function createMaidenLeg() {
+  return {
+    id: 'maiden_leg', name: 'Maiden Leg', slot: SLOT.LEG_LEFT,
+    color: CONFIG.COLORS.MAIDEN_GRAFT, description: 'Enemies take 9 damage on contact.',
+    sprite: 'maiden_leg',
+    stats: { thornsDamage: CONFIG.THORNS.DAMAGE },
+  };
+}
+
+// ============================================================================
 // HELPERS
 // ============================================================================
 
@@ -246,6 +286,8 @@ export function createBoneArmFor(slot) { return createForSlot(createBoneArm, slo
 export function createSkeletalLegFor(slot) { return createForSlot(createSkeletalLeg, slot); }
 export function createRatClawFor(slot) { return createForSlot(createRatClaw, slot); }
 export function createRatLegsFor(slot) { return createForSlot(createRatLegs, slot); }
+export function createMaidenArmFor(slot) { return createForSlot(createMaidenArm, slot); }
+export function createMaidenLegFor(slot) { return createForSlot(createMaidenLeg, slot); }
 
 // ============================================================================
 // ENEMY DROP TABLES — each enemy drops its own limbs
@@ -302,17 +344,12 @@ export const ENEMY_DROP_TABLES = {
     { weight: 1, factory: () => createDemonEyes() },
     { weight: 1, factory: () => createStoneFace() },
   ],
-  // Maiden: falls back to the generic drop table for now. Replace with
-  // Maiden-specific grafts (mace-related?) once designed.
   maiden: [
-    { weight: 1, factory: () => createForSlot(createDemonArm, SLOT.ARM_LEFT) },
-    { weight: 1, factory: () => createForSlot(createDemonArm, SLOT.ARM_RIGHT) },
-    { weight: 1, factory: () => createForSlot(createSwiftLegs, SLOT.LEG_LEFT) },
-    { weight: 1, factory: () => createForSlot(createSwiftLegs, SLOT.LEG_RIGHT) },
-    { weight: 1, factory: () => createForSlot(createIronLegs, SLOT.LEG_LEFT) },
-    { weight: 1, factory: () => createForSlot(createIronLegs, SLOT.LEG_RIGHT) },
-    { weight: 1, factory: () => createDemonEyes() },
-    { weight: 1, factory: () => createStoneFace() },
+    { weight: 2, factory: () => createForSlot(createMaidenArm, SLOT.ARM_LEFT) },
+    { weight: 2, factory: () => createForSlot(createMaidenArm, SLOT.ARM_RIGHT) },
+    { weight: 2, factory: () => createForSlot(createMaidenLeg, SLOT.LEG_LEFT) },
+    { weight: 2, factory: () => createForSlot(createMaidenLeg, SLOT.LEG_RIGHT) },
+    { weight: 2, factory: () => createMaidenHead() },
   ],
 };
 

@@ -75,6 +75,10 @@ export default class PreloadScene extends Phaser.Scene {
     this.load.image('gaolman_arm', `${bp}/sprites/player/Gaol/Gaolman_arm.png`);
     this.load.image('gaolman_leg', `${bp}/sprites/player/Gaol/Gaolman_leg.png`);
     this.load.image('gaolman_head', `${bp}/sprites/player/Gaol/Gaolman_head.png`);
+    // --- Graft sprites (Maiden parts) ---
+    this.load.image('maiden_head', `${bp}/sprites/player/Gaol/Maiden_head.png`);
+    this.load.image('maiden_leg', `${bp}/sprites/player/Gaol/Maiden_leg.png`);
+    // Note: Maiden Arm has no custom sprite — the mace is rendered dynamically
 
     // --- Tilesets for all floor themes ---
     // Note: only tileset_gaol_1.png exists; _2 through _5 will 404 but

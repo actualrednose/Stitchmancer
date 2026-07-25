@@ -48,6 +48,8 @@ export default class Enemy {
     // Slow effect state
     this._slowUntil = 0;
     this._slowFactor = 1;
+    // Fear effect state (Maiden Head graft) — feared enemies flee from player
+    this._fearUntil = 0;
 
     // Walk wobble animation state — sprites rotate back and forth ±MAX_ANGLE_DEG
     // using a sine curve when moving. Phase is randomized per-enemy so multiple
@@ -79,12 +81,19 @@ export default class Enemy {
 
   get isSlowed() { return this.scene.time.now < this._slowUntil; }
 
+  get isFeared() { return this.scene.time.now < this._fearUntil; }
+
   /** Apply a slow effect. Stronger slow wins; duration is extended. */
   applySlow(factor, durationMs) {
     const now = this.scene.time.now;
     if (now < this._slowUntil && factor >= this._slowFactor) return;
     this._slowFactor = factor;
     this._slowUntil = Math.max(this._slowUntil, now + durationMs);
+  }
+
+  /** Apply fear effect — enemy will flee from the player for durationMs. */
+  applyFear(durationMs) {
+    this._fearUntil = Math.max(this._fearUntil, this.scene.time.now + durationMs);
   }
 
   /** Apply damage + knockback. Returns true if the enemy died. */
@@ -227,7 +236,9 @@ export default class Enemy {
     const currentSpeed = Math.hypot(body.velocity.x, body.velocity.y);
     if (currentSpeed < 20) {
       const chaseSpeed = this.moveSpeed;
-      body.setVelocity((dx / len) * chaseSpeed, (dy / len) * chaseSpeed);
+      // If feared (Maiden Head graft), flee from the player instead of chasing
+      const dir = this.isFeared ? -1 : 1;
+      body.setVelocity((dx / len) * chaseSpeed * dir, (dy / len) * chaseSpeed * dir);
     }
   }
 }

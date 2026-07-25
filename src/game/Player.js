@@ -61,6 +61,11 @@ export default class Player {
     this._healOnHit = false; this._healOnHitAmount = 0;  // Shambler Arm
     this._swingDamageMult = 1;  // Per-swing damage multiplier (Rat Claw = 0.5)
     this._leapState = { left: { until: 0, lastAt: 0, dx: 0, dy: 0 }, right: { until: 0, lastAt: 0, dx: 0, dy: 0 } };  // Shambler Leg
+    // Maiden Arm: spinning mace state
+    this._maceSpinUntil = 0;      // timestamp when the current spin ends
+    this._macePhase = 0;          // current spin angle (radians)
+    this._maceSprite = null;      // mace sprite (created on first spin)
+    this._maceHitTracker = {};    // enemy.id → lastHitAt timestamp (per-enemy cooldown)
     this.godMode = false;  // Debug god mode
     // Restore god mode from previous room if it was active
     if (scene.persistentGodMode) this.godMode = scene.persistentGodMode;
@@ -164,6 +169,7 @@ export default class Player {
   get attackRangeMult() { return this.grafts.getStatMods().attackRangeMult; }
   get damageTakenMult() { return this.grafts.getStatMods().damageTakenMult; }
   get trapDamageMult() { return this.grafts.getStatMods().trapDamageMult; }
+  get thornsDamage() { return this.grafts.getStatMods().thornsDamage; }
   _refreshGraftIndicators() {
     for (const [slot, partKey] of Object.entries(SLOT_TO_PART)) {
       const bp = this.bodyParts[partKey];
@@ -310,6 +316,7 @@ export default class Player {
     if (aimLen > 0.1) { const nx = aimDx / aimLen, ny = aimDy / aimLen; this.facing = { x: nx, y: ny, angle: Math.atan2(ny, nx) }; this.aimLine.clear(); const yellow = hexToInt(CONFIG.COLORS.PLAYER_AIM); this.aimLine.lineStyle(3, yellow, 1); this.aimLine.lineBetween(px, py, px + nx * CONFIG.PLAYER.AIM_LINE_LENGTH, py + ny * CONFIG.PLAYER.AIM_LINE_LENGTH); this.aimLine.fillStyle(yellow, 1); this.aimLine.fillCircle(px + nx * CONFIG.PLAYER.AIM_LINE_LENGTH, py + ny * CONFIG.PLAYER.AIM_LINE_LENGTH, 5); }
     if (this._flashTimer && this._flashTimer > 0) { this._flashTimer -= this.scene.game.loop.delta; if (this._flashTimer <= 0) { this._flashTimer = 0; this._refreshGraftIndicators(); } }
     this._updateAttack();
+    this._updateMaceSpin();
   }
   _updateAttack() {
     this.attackGfx.clear();
@@ -339,9 +346,80 @@ export default class Player {
           this.hp = Math.min(this.maxHp, this.hp + this._healOnHitAmount);
           if (this.scene?.events) this.scene.events.emit('player-hp-changed', { hp: this.hp, max: this.maxHp });
         }
+        // Maiden Head: 20% chance to fear the enemy on melee hit
+        const head = this.grafts.getPart(SLOT.HEAD);
+        if (head && head.fearOnHit && enemy.alive) {
+          if (Math.random() < head.fearOnHit.chance) {
+            enemy.applyFear(head.fearOnHit.duration);
+          }
+        }
       }
     }
   }
+  /**
+   * Start the spinning mace (Maiden Arm ability). Creates a mace sprite that
+   * orbits the player for SPIN_DURATION, dealing damage to enemies on contact.
+   */
+  _startMaceSpin() {
+    const cfg = CONFIG.PLAYER_MACE;
+    this._maceSpinUntil = this.scene.time.now + cfg.SPIN_DURATION;
+    this._maceHitTracker = {};  // reset per-enemy hit cooldowns
+
+    // Create the mace sprite if it doesn't exist yet
+    if (!this._maceSprite || !this._maceSprite.active) {
+      this._maceSprite = this.scene.add.sprite(this.sprite.x, this.sprite.y, 'maiden_flail');
+      this._maceSprite.setScale(cfg.SCALE);
+      this._maceSprite.setDepth(5);  // above player limbs
+    }
+    this._maceSprite.setVisible(true);
+  }
+
+  /** Update the spinning mace position + check enemy hits. Called from update(). */
+  _updateMaceSpin() {
+    if (this.scene.time.now >= this._maceSpinUntil) {
+      // Spin ended — hide the mace
+      if (this._maceSprite && this._maceSprite.active) {
+        this._maceSprite.setVisible(false);
+      }
+      return;
+    }
+
+    const cfg = CONFIG.PLAYER_MACE;
+    const dt = this.scene.game.loop.delta / 1000;
+    this._macePhase += cfg.SPIN_SPEED * dt;
+
+    // Position the mace orbiting the player
+    const mx = this.sprite.x + Math.cos(this._macePhase) * cfg.SPIN_RADIUS;
+    const my = this.sprite.y + Math.sin(this._macePhase) * cfg.SPIN_RADIUS;
+    if (this._maceSprite && this._maceSprite.active) {
+      this._maceSprite.x = mx;
+      this._maceSprite.y = my;
+      // Rotate mace to point outward from player
+      this._maceSprite.setRotation(this._macePhase - Math.PI / 2);
+    }
+
+    // Check enemy hits
+    const enemies = this.scene.enemies;
+    if (!enemies) return;
+    const now = this.scene.time.now;
+    for (const enemy of enemies) {
+      if (!enemy.alive) continue;
+      const dist = Math.hypot(enemy.x - mx, enemy.y - my);
+      if (dist > (enemy.size || 36) / 2 + 14) continue;  // 14 = mace visual radius
+
+      // Per-enemy cooldown check
+      const lastHit = this._maceHitTracker[enemy.id] || 0;
+      if (now < lastHit + cfg.HIT_COOLDOWN) continue;
+      this._maceHitTracker[enemy.id] = now;
+
+      // Deal damage
+      const dmg = this.godMode ? 99999 : Math.round(cfg.DAMAGE * this.attackDamageMult);
+      const kdx = enemy.x - mx, kdy = enemy.y - my;
+      const len = Math.max(Math.hypot(kdx, kdy), 1);
+      enemy.takeDamage(dmg, { x: kdx / len, y: kdy / len });
+    }
+  }
+
   destroy() {
     this._destroyed = true;
     if (this._keyQHandler) this.scene.input.keyboard.off('keydown-Q', this._keyQHandler);
@@ -350,6 +428,7 @@ export default class Player {
     if (this._keyCtrlHandler) this.scene.input.keyboard.off('keydown-CTRL', this._keyCtrlHandler);
     if (this._keyHHandler) this.scene.input.keyboard.off('keydown-H', this._keyHHandler);
     this.aimLine.destroy(); this.attackGfx.destroy(); this.label.destroy(); this.sprite.destroy();
+    if (this._maceSprite && this._maceSprite.active) this._maceSprite.destroy();
     if (this.shadow && this.shadow.active) this.shadow.destroy();
     for (const bp of Object.values(this.bodyParts || {})) { if (bp.sprite && bp.sprite.active) bp.sprite.destroy(); }
   }
