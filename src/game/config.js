@@ -104,7 +104,7 @@ export const CONFIG = {
     // Flail (Maiden_Flail.png): 9×19 sprite. The dark connection dot is at
     // (4, 0) — top center. The mace is rigidly attached to the shoulder
     // (no rope/chain) and orbits at SPIN_RADIUS during spin.
-    FLAIL_SCALE: 2,             // 9x19 * 2 = 18x38 rendered
+    FLAIL_SCALE: 3,             // 9x19 * 2 = 18x38 rendered
     FLAIL_CONNECT_DX: 4,        // connection dot in source pixels (top center)
     FLAIL_CONNECT_DY: 0,
     SPIN_RADIUS: 65,            // px from shoulder that the mace orbits during spin
