@@ -62,34 +62,64 @@ class MaceArm {
     };
   }
 
-  /** Get the world position of the mace (for collision checks). */
+  /**
+   * Get the world position of the mace HEAD (the end furthest from the
+   * shoulder) for collision checks. This is at the orbit position plus
+   * the full mace height in the outward direction.
+   */
   getMaceWorld() {
-    return { x: this.sprite.x, y: this.sprite.y };
+    const cfg = CONFIG.MAIDEN;
+    const maceHeight = this.sprite.height * cfg.FLAIL_SCALE;
+    // The sprite is already positioned so connection dot is at shoulder,
+    // and rotated to point outward. The head is at sprite center + halfHeight
+    // in the sprite's local "down" direction. Since the sprite's rotation
+    // is set to point outward, the head is at sprite.x/y + (dirX, dirY) * halfHeight.
+    // But we don't track dirX/dirY here, so approximate using the rotation:
+    // rotation = phase + PI/2, so outward direction = (cos(rotation - PI/2), sin(rotation - PI/2))
+    const r = this.sprite.rotation - Math.PI / 2;
+    return {
+      x: this.sprite.x + Math.cos(r) * (maceHeight / 2),
+      y: this.sprite.y + Math.sin(r) * (maceHeight / 2),
+    };
   }
 
   /**
-   * Update the mace position. During spin, orbit the shoulder at SPIN_RADIUS.
-   * When not spinning, hang at a resting angle (pointing down and outward).
+   * Update the mace position. The mace's connection dot (top center of the
+   * flail sprite) is always positioned AT the shoulder red dot. The mace
+   * body extends OUTWARD from there. During spin, the outward direction
+   * rotates; when not spinning, it points down.
+   *
+   * The mace sprite's origin is its center (0.5, 0.5), but the connection
+   * dot is at the top center (4, 0 in source pixels). So to place the
+   * connection dot at a target position, we offset the sprite by half its
+   * rendered height in the outward direction.
    */
   update(maiden, isSpinning, time) {
     const cfg = CONFIG.MAIDEN;
     const shoulder = this.getShoulderWorld(maiden);
     const dt = Math.min(this.scene.game.loop.delta / 1000, 0.05);
 
+    // The mace sprite's rendered half-height (for offsetting from connection dot)
+    const maceHalfHeight = (this.sprite.height * cfg.FLAIL_SCALE) / 2;
+
     if (isSpinning) {
-      // Orbit the shoulder
+      // Orbit: the connection dot stays at the shoulder, the mace body
+      // extends outward at the current phase angle
       this.phase += cfg.SPIN_SPEED * dt;
-      this.sprite.x = shoulder.x + Math.cos(this.phase) * cfg.SPIN_RADIUS;
-      this.sprite.y = shoulder.y + Math.sin(this.phase) * cfg.SPIN_RADIUS;
-      // Rotate mace to point outward from shoulder
+      const dirX = Math.cos(this.phase);
+      const dirY = Math.sin(this.phase);
+      // Position the sprite center so the connection dot (top) is at the shoulder
+      this.sprite.x = shoulder.x + dirX * maceHalfHeight;
+      this.sprite.y = shoulder.y + dirY * maceHalfHeight;
+      // Rotate mace so it points outward from shoulder
       this.sprite.setRotation(this.phase + Math.PI / 2);
     } else {
-      // Resting position: hang below and to the side of the shoulder
-      // Use a fixed angle that points down-and-outward
-      const flipMul = maiden.sprite.flipX ? -1 : 1;
-      const restAngle = Math.PI / 2 + (this.shoulderOffsetX < 0 ? -0.3 : 0.3) * flipMul;
-      this.sprite.x = shoulder.x + Math.cos(restAngle) * (cfg.SPIN_RADIUS * 0.4);
-      this.sprite.y = shoulder.y + Math.sin(restAngle) * (cfg.SPIN_RADIUS * 0.4);
+      // Resting position: mace hangs straight down from the shoulder
+      const restAngle = Math.PI / 2;  // straight down
+      const dirX = Math.cos(restAngle);
+      const dirY = Math.sin(restAngle);
+      this.sprite.x = shoulder.x + dirX * maceHalfHeight;
+      this.sprite.y = shoulder.y + dirY * maceHalfHeight;
       this.sprite.setRotation(restAngle + Math.PI / 2);
     }
   }
