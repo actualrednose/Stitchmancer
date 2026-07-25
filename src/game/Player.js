@@ -359,11 +359,29 @@ export default class Player {
   /**
    * Start the spinning mace (Maiden Arm ability). Creates a mace sprite that
    * orbits the player for SPIN_DURATION, dealing damage to enemies on contact.
+   * The flail sprite on the equipped arm is hidden during the spin (the mace
+   * is "in use" orbiting the player) and restored when the spin ends.
    */
   _startMaceSpin() {
     const cfg = CONFIG.PLAYER_MACE;
     this._maceSpinUntil = this.scene.time.now + cfg.SPIN_DURATION;
     this._maceHitTracker = {};  // reset per-enemy hit cooldowns
+
+    // Find which arm slot has the Maiden Arm graft and hide that body part
+    // (the mace is now orbiting the player, not attached to the arm)
+    this._hiddenArmPart = null;
+    for (const which of ['left', 'right']) {
+      const slot = which === 'left' ? SLOT.ARM_LEFT : SLOT.ARM_RIGHT;
+      const part = this.grafts.getPart(slot);
+      if (part && part.id === 'maiden_arm') {
+        const partKey = which === 'left' ? 'armLeft' : 'armRight';
+        this._hiddenArmPart = this.bodyParts[partKey];
+        if (this._hiddenArmPart && this._hiddenArmPart.sprite) {
+          this._hiddenArmPart.sprite.setVisible(false);
+        }
+        break;
+      }
+    }
 
     // Create the mace sprite if it doesn't exist yet
     if (!this._maceSprite || !this._maceSprite.active) {
@@ -377,9 +395,14 @@ export default class Player {
   /** Update the spinning mace position + check enemy hits. Called from update(). */
   _updateMaceSpin() {
     if (this.scene.time.now >= this._maceSpinUntil) {
-      // Spin ended — hide the mace
+      // Spin ended — hide the orbiting mace
       if (this._maceSprite && this._maceSprite.active) {
         this._maceSprite.setVisible(false);
+      }
+      // Restore the arm body part that was hidden during the spin
+      if (this._hiddenArmPart && this._hiddenArmPart.sprite) {
+        this._hiddenArmPart.sprite.setVisible(true);
+        this._hiddenArmPart = null;
       }
       return;
     }

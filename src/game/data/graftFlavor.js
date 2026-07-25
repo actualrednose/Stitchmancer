@@ -105,7 +105,7 @@ export const GRAFT_FLAVOR = {
   },
   maiden_arm: {
     title: 'Arm of the Maiden',
-    description: 'Spinning mace. 20 damage, 1.2s cooldown.',
+    description: 'Spinning mace. 20 damage, 2.4s cooldown.',
   },
   maiden_leg: {
     title: 'Leg of the Maiden',

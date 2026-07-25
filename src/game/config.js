@@ -128,7 +128,7 @@ export const CONFIG = {
     SPIN_RADIUS: 60,            // px from player center that the mace orbits
     SPIN_SPEED: 12,             // rad/sec — faster than the Maiden enemy's
     SPIN_DURATION: 1500,        // ms the mace spins when triggered
-    COOLDOWN: 1200,             // ms between spins
+    COOLDOWN: 2400,             // ms between spins (doubled from 1200)
     DAMAGE: 20,                 // damage per mace hit
     HIT_COOLDOWN: 250,          // ms between damage ticks per enemy
     SCALE: 1.5,                 // mace sprite scale (maiden_flail is 9x19)
