@@ -294,8 +294,8 @@ export function createTormentorArm() {
     sprite: 'tormentor_arm',
     ability: {
       cooldown: CONFIG.PLAYER_WHIP.COOLDOWN,
-      fire(player, scene, facing) {
-        player._startWhip();
+      fire(player, scene, facing, which) {
+        player._startWhip(which);
       },
     },
   };

@@ -71,16 +71,12 @@ export default class Player {
     this._enrageWasActive = false; // for detecting enrage ending (to clear tint)
     // Tormentor Leg: bloodlust state (speed boost after killing)
     this._bloodlustUntil = 0;     // timestamp when bloodlust expires
-    // Tormentor Arm: whip state (verlet chain, like the Tormentor enemy)
-    this._whipState = 'idle';     // 'idle' | 'telegraph' | 'strike' | 'recover'
-    this._whipStateUntil = 0;
-    this._whipSegs = [];          // verlet chain segments
-    this._whipGfx = null;         // graphics object for rendering
-    this._whipStrikeStartX = 0;   // whip tip position at strike start
-    this._whipStrikeStartY = 0;
-    this._whipStrikeTargetX = 0;  // target position (snapshot at telegraph)
-    this._whipStrikeTargetY = 0;
-    this._whipHit = false;        // whether the strike has dealt damage
+    // Tormentor Arm: per-arm whip state. Each arm slot ('left'/'right') gets
+    // its own independent whip chain, graphics, and attack state.
+    this._whips = {
+      left: this._createWhipState(),
+      right: this._createWhipState(),
+    };
     this.godMode = false;  // Debug god mode
     // Restore god mode from previous room if it was active
     if (scene.persistentGodMode) this.godMode = scene.persistentGodMode;
@@ -122,7 +118,7 @@ export default class Player {
       if (now - arm.lastAttackAt < ability.cooldown) return;
       arm.lastAttackAt = now; arm.attackActiveUntil = now + CONFIG.PLAYER.ATTACK_DURATION;
       arm.attackHitSet.clear();  // clear so each swing can hit enemies fresh
-      ability.fire(this, this.scene, this.facing); audio.play('shoot'); return;
+      ability.fire(this, this.scene, this.facing, which); audio.play('shoot'); return;
     }
     if (now - arm.lastAttackAt < CONFIG.PLAYER.ATTACK_COOLDOWN) return;
     arm.lastAttackAt = now; arm.attackActiveUntil = now + CONFIG.PLAYER.ATTACK_DURATION; arm.attackHitSet.clear(); audio.play('hit');
@@ -497,70 +493,109 @@ export default class Player {
   // Tormentor Arm: whip ability (verlet chain, like the Tormentor enemy)
   // =========================================================================
 
-  /** Get the world position of the whip anchor (right side of torso). */
-  _getWhipAnchor() {
-    const cfg = CONFIG.PLAYER_WHIP;
-    // The player sprite is 18×18 with default scale ~1.6. Use the same
-    // scale as the torso body part for the anchor offset.
-    const torsoLayout = BODY_LAYOUT.torso;
-    const scale = torsoLayout.scale;
+  /** Create a fresh whip state object for one arm slot. */
+  _createWhipState() {
     return {
-      x: this.sprite.x + cfg.ANCHOR_DX * scale,
-      y: this.sprite.y + cfg.ANCHOR_DY * scale,
+      state: 'idle',          // 'idle' | 'telegraph' | 'strike' | 'recover'
+      stateUntil: 0,
+      segs: [],               // verlet chain segments
+      gfx: null,              // graphics object for rendering
+      strikeStartX: 0,
+      strikeStartY: 0,
+      strikeTargetX: 0,
+      strikeTargetY: 0,
+      hit: false,
     };
   }
 
-  /** Start the whip attack: telegraph → strike → recover. */
-  _startWhip() {
-    if (this._whipState !== 'idle') return;
+  /**
+   * Get the world position of the whip anchor (the red dot on the Tormentor
+   * arm sprite). The arm sprite is positioned and rotated by the player's
+   * update() method, so we read its world position and apply the red dot
+   * offset rotated by the arm's rotation.
+   */
+  _getWhipAnchor(which) {
+    const partKey = which === 'left' ? 'armLeft' : 'armRight';
+    const bp = this.bodyParts[partKey];
+    if (!bp || !bp.sprite) {
+      // Fallback: player center
+      return { x: this.sprite.x, y: this.sprite.y };
+    }
+    const armSprite = bp.sprite;
+    const scale = bp.layout.scale;
+    // Red dot offset on the Tormentor arm sprite: (-1, 4) from sprite center
+    // (in source pixels). Apply the arm sprite's rotation.
+    const dx = -1 * scale;
+    const dy = 4 * scale;
+    const rot = armSprite.rotation;
+    const cos = Math.cos(rot), sin = Math.sin(rot);
+    return {
+      x: armSprite.x + dx * cos - dy * sin,
+      y: armSprite.y + dx * sin + dy * cos,
+    };
+  }
+
+  /** Start the whip attack for a specific arm. Called by the graft ability. */
+  _startWhip(which) {
+    const whip = this._whips[which];
+    if (whip.state !== 'idle') return;
     const cfg = CONFIG.PLAYER_WHIP;
     const now = this.scene.time.now;
 
-    // Ensure whip is initialized
-    this._ensureWhip();
+    // Initialize segments + graphics if needed
+    this._ensureWhip(which);
 
     // Start telegraph — snapshot the target in the aim direction
-    this._whipState = 'telegraph';
-    this._whipStateUntil = now + cfg.TELEGRAPH_DURATION;
-    this._whipStrikeTargetX = this.sprite.x + this.facing.x * cfg.STRIKE_REACH;
-    this._whipStrikeTargetY = this.sprite.y + this.facing.y * cfg.STRIKE_REACH;
-    this._whipHit = false;
+    whip.state = 'telegraph';
+    whip.stateUntil = now + cfg.TELEGRAPH_DURATION;
+    whip.strikeTargetX = this.sprite.x + this.facing.x * cfg.STRIKE_REACH;
+    whip.strikeTargetY = this.sprite.y + this.facing.y * cfg.STRIKE_REACH;
+    whip.hit = false;
   }
 
-  /** Initialize whip segments + graphics if not already done. */
-  _ensureWhip() {
+  /** Initialize whip segments + graphics for a specific arm if not already done. */
+  _ensureWhip(which) {
     const cfg = CONFIG.PLAYER_WHIP;
-    if (this._whipSegs.length === 0) {
-      const anchor = this._getWhipAnchor();
+    const whip = this._whips[which];
+    if (whip.segs.length === 0) {
+      const anchor = this._getWhipAnchor(which);
       for (let i = 0; i < cfg.SEGMENTS; i++) {
-        this._whipSegs.push({ x: anchor.x, y: anchor.y, ox: anchor.x, oy: anchor.y });
+        whip.segs.push({ x: anchor.x, y: anchor.y, ox: anchor.x, oy: anchor.y });
       }
     }
-    if (!this._whipGfx) {
-      this._whipGfx = this.scene.add.graphics();
-      this._whipGfx.setDepth(5);  // above player limbs
+    if (!whip.gfx) {
+      whip.gfx = this.scene.add.graphics();
+      whip.gfx.setDepth(5);  // above player limbs
     }
   }
 
-  /** Per-frame whip update: verlet physics, rendering, state transitions, hit detection. */
+  /** Per-frame whip update for both arms. */
   _updateWhip() {
-    // Only run if the player has a Tormentor Arm equipped
-    const hasWhip = (this.grafts.getPart(SLOT.ARM_LEFT)?.id === 'tormentor_arm') ||
-                    (this.grafts.getPart(SLOT.ARM_RIGHT)?.id === 'tormentor_arm');
+    for (const which of ['left', 'right']) {
+      const slot = which === 'left' ? SLOT.ARM_LEFT : SLOT.ARM_RIGHT;
+      const part = this.grafts.getPart(slot);
+      const hasWhip = part && part.id === 'tormentor_arm';
+      this._updateWhipArm(which, hasWhip);
+    }
+  }
+
+  /** Update a single arm's whip: verlet physics, rendering, state, hits. */
+  _updateWhipArm(which, hasWhip) {
+    const whip = this._whips[which];
+
     if (!hasWhip) {
-      if (this._whipGfx) this._whipGfx.clear();
+      if (whip.gfx) whip.gfx.clear();
       return;
     }
 
-    this._ensureWhip();
+    this._ensureWhip(which);
 
     const cfg = CONFIG.PLAYER_WHIP;
-    const segs = this._whipSegs;
-    const anchor = this._getWhipAnchor();
+    const segs = whip.segs;
+    const anchor = this._getWhipAnchor(which);
     const now = this.scene.time.now;
-    const dt = Math.min(this.scene.game.loop.delta / 1000, 0.05);
 
-    // --- Verlet integration for segments 1..N (always runs, so the whip drags) ---
+    // --- Verlet integration (always runs so the whip drags) ---
     for (let i = 1; i < segs.length; i++) {
       const s = segs[i];
       const vx = (s.x - s.ox) * cfg.DRAG;
@@ -586,36 +621,31 @@ export default class Player {
     }
 
     // --- State-specific behavior ---
-    if (this._whipState === 'telegraph') {
-      // Draw the whip back (away from the target)
-      const awayX = this.sprite.x - this._whipStrikeTargetX;
-      const awayY = this.sprite.y - this._whipStrikeTargetY;
+    if (whip.state === 'telegraph') {
+      const awayX = this.sprite.x - whip.strikeTargetX;
+      const awayY = this.sprite.y - whip.strikeTargetY;
       const len = Math.max(Math.hypot(awayX, awayY), 0.001);
       const tip = segs[segs.length - 1];
       tip.x += (awayX / len) * 3;
       tip.y += (awayY / len) * 3;
 
-      if (now >= this._whipStateUntil) {
-        // Transition to strike — use the original target, don't re-extend
-        this._whipState = 'strike';
-        this._whipStateUntil = now + cfg.STRIKE_DURATION;
-        this._whipStrikeStartX = tip.x;
-        this._whipStrikeStartY = tip.y;
-        // Keep _whipStrikeTargetX/Y as-is (set in _startWhip from facing direction)
-        this._whipHit = false;
+      if (now >= whip.stateUntil) {
+        whip.state = 'strike';
+        whip.stateUntil = now + cfg.STRIKE_DURATION;
+        whip.strikeStartX = tip.x;
+        whip.strikeStartY = tip.y;
+        whip.hit = false;
       }
-    } else if (this._whipState === 'strike') {
-      // Lerp the tip toward the strike target (ease-out cubic)
-      const elapsed = now - (this._whipStateUntil - cfg.STRIKE_DURATION);
+    } else if (whip.state === 'strike') {
+      const elapsed = now - (whip.stateUntil - cfg.STRIKE_DURATION);
       const t = Math.min(1, elapsed / cfg.STRIKE_DURATION);
       const eased = 1 - Math.pow(1 - t, 3);
       const tip = segs[segs.length - 1];
-      tip.x = this._whipStrikeStartX + (this._whipStrikeTargetX - this._whipStrikeStartX) * eased;
-      tip.y = this._whipStrikeStartY + (this._whipStrikeTargetY - this._whipStrikeStartY) * eased;
+      tip.x = whip.strikeStartX + (whip.strikeTargetX - whip.strikeStartX) * eased;
+      tip.y = whip.strikeStartY + (whip.strikeTargetY - whip.strikeStartY) * eased;
       tip.ox = tip.x; tip.oy = tip.y;
 
-      // Check hit
-      if (!this._whipHit) {
+      if (!whip.hit) {
         const enemies = this.scene.enemies;
         if (enemies) {
           for (const enemy of enemies) {
@@ -626,38 +656,37 @@ export default class Player {
               const klen = Math.max(Math.hypot(kdx, kdy), 1);
               const dmg = this.godMode ? 99999 : Math.round(cfg.DAMAGE * this.attackDamageMult);
               enemy.takeDamage(dmg, { x: kdx / klen, y: kdy / klen });
-              this._whipHit = true;
-              break;  // one hit per strike
+              whip.hit = true;
+              break;
             }
           }
         }
       }
 
-      if (now >= this._whipStateUntil) {
-        this._whipState = 'recover';
-        this._whipStateUntil = now + 300;  // brief recovery
+      if (now >= whip.stateUntil) {
+        whip.state = 'recover';
+        whip.stateUntil = now + 300;
       }
-    } else if (this._whipState === 'recover') {
-      if (now >= this._whipStateUntil) {
-        this._whipState = 'idle';
+    } else if (whip.state === 'recover') {
+      if (now >= whip.stateUntil) {
+        whip.state = 'idle';
       }
     }
 
-    // --- Render the whip (always, so it's visible dragging behind) ---
-    if (this._whipGfx) {
-      this._whipGfx.clear();
+    // --- Render (always, so the whip is visible dragging behind) ---
+    if (whip.gfx) {
+      whip.gfx.clear();
       for (let i = 0; i < segs.length - 1; i++) {
         const a = segs[i], b = segs[i + 1];
         const widthRatio = 1 - (i / (segs.length - 1));
         const w = Math.max(1, cfg.WIDTH * widthRatio);
         const color = i < segs.length - 2 ? cfg.COLOR : cfg.TIP_COLOR;
-        this._whipGfx.lineStyle(w, color, 1);
-        this._whipGfx.lineBetween(a.x, a.y, b.x, b.y);
+        whip.gfx.lineStyle(w, color, 1);
+        whip.gfx.lineBetween(a.x, a.y, b.x, b.y);
       }
-      // Tip circle
       const tip = segs[segs.length - 1];
-      this._whipGfx.fillStyle(cfg.TIP_COLOR, 1);
-      this._whipGfx.fillCircle(tip.x, tip.y, 3);
+      whip.gfx.fillStyle(cfg.TIP_COLOR, 1);
+      whip.gfx.fillCircle(tip.x, tip.y, 3);
     }
   }
 
@@ -675,7 +704,12 @@ export default class Player {
     if (this._keyHHandler) this.scene.input.keyboard.off('keydown-H', this._keyHHandler);
     this.aimLine.destroy(); this.attackGfx.destroy(); this.label.destroy(); this.sprite.destroy();
     if (this._maceSprite && this._maceSprite.active) this._maceSprite.destroy();
-    if (this._whipGfx) this._whipGfx.destroy();
+    // Clean up both whips
+    if (this._whips) {
+      for (const w of [this._whips.left, this._whips.right]) {
+        if (w.gfx) w.gfx.destroy();
+      }
+    }
     if (this.shadow && this.shadow.active) this.shadow.destroy();
     for (const bp of Object.values(this.bodyParts || {})) { if (bp.sprite && bp.sprite.active) bp.sprite.destroy(); }
   }
